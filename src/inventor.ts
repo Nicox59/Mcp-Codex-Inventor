@@ -1,0 +1,11247 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import {
+  buildInputImageItem,
+  createStructuredOpenAiResponse,
+  getDefaultMultimodalModel,
+  getMultimodalProvider,
+  isMultimodalProviderConfigured,
+  prepareImageForOpenAi,
+  prepareReferenceImageForOpenAi,
+  type OpenAiUsageSummary,
+} from "./openai.js";
+
+const JSON_MARKER = "__MCP_JSON__";
+const POWERSHELL = "powershell.exe";
+const OUTPUT_LIMIT = 12000;
+const INVENTOR_INTEROP_PATH = "C:\\Program Files\\Autodesk\\Inventor 2026\\Bin\\Autodesk.Inventor.Interop.dll";
+const USER_DEFINED_PROPERTY_SET = "{D5CDD505-2E9C-101B-9397-08002B2CF9AE}";
+const STEP_TRANSLATOR_ADDIN = "{90AF7F40-0C01-11D5-8E83-0010B541CD80}";
+const STL_TRANSLATOR_ADDIN = "{533E9A98-FC3B-11D4-8E7E-0010B541CD80}";
+const PDF_TRANSLATOR_ADDIN = "{0AC6FD96-2F4D-42CE-8BE0-8AEA580399E4}";
+
+export type InventorDocumentType = "part" | "assembly" | "drawing";
+export type InventorLengthUnits = "mm" | "cm" | "m" | "in" | "ft";
+export type InventorSketchPlane = "xy" | "xz" | "yz";
+export type InventorFeatureOperation = "join" | "cut" | "intersect" | "new_body";
+export type InventorExtentDirection = "positive" | "negative" | "symmetric";
+export type InventorRevolveAxis = "x" | "y" | "z" | string;
+export type InventorExportFormat = "step" | "stl" | "pdf";
+export type InventorPatternComputeType = "identical" | "optimized" | "adjust_to_model";
+export type InventorDrawingViewOrientation =
+  | "front"
+  | "top"
+  | "right"
+  | "left"
+  | "iso_top_right"
+  | "iso_top_left";
+export type InventorDrawingViewStyle =
+  | "hidden_line_removed"
+  | "hidden_line"
+  | "shaded"
+  | "shaded_hidden_line"
+  | "from_base";
+
+export type InventorDocumentSummary = {
+  documentId: string;
+  name: string;
+  fullFileName: string | null;
+  documentType: number;
+  documentTypeName: string;
+  dirty: boolean;
+  readOnly: boolean;
+};
+
+export type InventorStatus = {
+  version: string;
+  visible: boolean;
+  startedNewSession: boolean;
+  connectedToActiveSession: boolean;
+  documentsCount: number;
+  activeDocument: InventorDocumentSummary | null;
+};
+
+export type InventorEnsureDocumentAction = "opened_existing" | "reused_active" | "created_new";
+
+export type InventorCommandResult<T> = {
+  stdout: string;
+  stderr: string;
+  result: T;
+};
+
+export type InventorUserParameter = {
+  name: string;
+  expression: string;
+  units: string;
+  value: number;
+  comment: string;
+};
+
+export type InventorParameterUpdate = {
+  name: string;
+  expression: string;
+  units?: string;
+  comment?: string;
+};
+
+export type InventorPropertyValue = string | number | boolean | null;
+
+export type InventorPropertyEntry = {
+  name: string;
+  value: InventorPropertyValue;
+  valueType: string;
+};
+
+export type InventorPropertySetSummary = {
+  name: string;
+  internalName: string;
+  properties: InventorPropertyEntry[];
+};
+
+export type InventorCustomPropertyUpdate = {
+  name: string;
+  value: InventorPropertyValue;
+};
+
+export type InventorSketchEntity =
+  | {
+      type: "point";
+      point: [number, number];
+      holeCenter?: boolean;
+    }
+  | {
+      type: "line";
+      start: [number, number];
+      end: [number, number];
+      construction?: boolean;
+    }
+  | {
+      type: "rectangle";
+      corner1: [number, number];
+      corner2: [number, number];
+      construction?: boolean;
+    }
+  | {
+      type: "two_point_centered_rectangle";
+      center: [number, number];
+      corner: [number, number];
+      construction?: boolean;
+    }
+  | {
+      type: "three_point_rectangle";
+      basePointOne: [number, number];
+      basePointTwo: [number, number];
+      heightPoint: [number, number];
+      construction?: boolean;
+    }
+  | {
+      type: "circle";
+      center: [number, number];
+      radius: number;
+      construction?: boolean;
+    }
+  | {
+      type: "three_point_arc";
+      start: [number, number];
+      middle: [number, number];
+      end: [number, number];
+      construction?: boolean;
+    }
+  | {
+      type: "center_start_end_arc";
+      center: [number, number];
+      start: [number, number];
+      end: [number, number];
+      counterClockwise?: boolean;
+      construction?: boolean;
+    }
+  | {
+      type: "polygon";
+      sides: number;
+      center: [number, number];
+      vertex: [number, number];
+      construction?: boolean;
+    }
+  | {
+      type: "straight_slot_center_to_center";
+      start: [number, number];
+      end: [number, number];
+      width: number;
+      construction?: boolean;
+    }
+  | {
+      type: "straight_slot_overall";
+      start: [number, number];
+      end: [number, number];
+      width: number;
+      construction?: boolean;
+    }
+  | {
+      type: "straight_slot_slot_center";
+      center: [number, number];
+      end: [number, number];
+      width: number;
+      construction?: boolean;
+    }
+  | {
+      type: "arc_slot_three_point_arc";
+      start: [number, number];
+      middle: [number, number];
+      end: [number, number];
+      width: number;
+      construction?: boolean;
+    }
+  | {
+      type: "arc_slot_center_point_arc";
+      center: [number, number];
+      start: [number, number];
+      sweepAngleDegrees: number;
+      width: number;
+      construction?: boolean;
+    }
+  | {
+      type: "ellipse";
+      center: [number, number];
+      majorAxisAngleDegrees: number;
+      majorRadius: number;
+      minorRadius: number;
+      construction?: boolean;
+    }
+  | {
+      type: "elliptical_arc";
+      center: [number, number];
+      majorAxisAngleDegrees: number;
+      majorRadius: number;
+      minorRadius: number;
+      startAngleDegrees: number;
+      sweepAngleDegrees: number;
+      construction?: boolean;
+    }
+  | {
+      type: "fit_spline";
+      fitPoints: [number, number][];
+      fitMethod?: "sweet" | "chord_length" | "centripetal";
+      construction?: boolean;
+      closed?: boolean;
+      tension?: number;
+    }
+  | {
+      type: "control_point_spline";
+      controlPoints: [number, number][];
+      construction?: boolean;
+    }
+  | {
+      type: "text_box_rectangle";
+      corner1: [number, number];
+      corner2: [number, number];
+      text: string;
+      formattedText?: string;
+    }
+  | {
+      type: "text_box_fitted";
+      origin: [number, number];
+      text: string;
+      formattedText?: string;
+    }
+  | {
+      type: "sketch_image";
+      imagePath: string;
+      position: [number, number];
+      linked?: boolean;
+      width?: number;
+      height?: number;
+      visible?: boolean;
+      transparent?: boolean;
+      name?: string;
+    };
+
+export type InventorSketchSummary = {
+  name: string;
+  planeName: string;
+  entityCount: number;
+  profilesCount: number;
+};
+
+export type InventorSketchLineSummary = {
+  index: number;
+  construction: boolean;
+  startCm: [number, number];
+  endCm: [number, number];
+};
+
+export type InventorSketchCircleSummary = {
+  index: number;
+  construction: boolean;
+  centerCm: [number, number];
+  radiusCm: number;
+};
+
+export type InventorSketchArcSummary = {
+  index: number;
+  construction: boolean;
+  centerCm: [number, number];
+  startCm: [number, number];
+  endCm: [number, number];
+  radiusCm: number;
+};
+
+export type InventorSketchPointSummary = {
+  index: number;
+  holeCenter: boolean;
+  pointCm: [number, number];
+};
+
+export type InventorSketchEllipseSummary = {
+  index: number;
+  construction: boolean;
+  centerCm: [number, number];
+  majorAxisVector: [number, number];
+  majorRadiusCm: number;
+  minorRadiusCm: number;
+};
+
+export type InventorSketchEllipticalArcSummary = {
+  index: number;
+  construction: boolean;
+  centerCm: [number, number];
+  startCm: [number, number];
+  endCm: [number, number];
+  majorAxisVector: [number, number];
+  majorRadiusCm: number;
+  minorRadiusCm: number;
+  startAngleRadians: number;
+  sweepAngleRadians: number;
+};
+
+export type InventorSketchSplineSummary = {
+  index: number;
+  construction: boolean;
+  closed: boolean;
+  fitMethod: number;
+  tension: number;
+  fitPointsCm: [number, number][];
+};
+
+export type InventorSketchControlPointSplineSummary = {
+  index: number;
+  construction: boolean;
+  closed: boolean;
+  controlPointsCm: [number, number][];
+};
+
+export type InventorSketchTextBoxSummary = {
+  index: number;
+  text: string;
+  formattedText: string;
+  fitted: boolean;
+  originCm: [number, number];
+  widthCm: number;
+  heightCm: number;
+  showBoundaries: boolean;
+};
+
+export type InventorSketchImageSummary = {
+  index: number;
+  name: string;
+  imagePath: string | null;
+  positionCm: [number, number];
+  widthCm: number;
+  heightCm: number;
+  visible: boolean;
+  linkedToFile: boolean;
+  transparent: boolean;
+};
+
+export type InventorSketchConstraintStatusSummary = {
+  code: number;
+  name: "fully_constrained" | "under_constrained" | "over_constrained" | "unknown";
+};
+
+export type InventorSketchRectangularPatternSummary = {
+  index: number;
+  elementCount: number;
+  xCount: number;
+  xSpacingExpression: string;
+  yCount: number;
+  ySpacingExpression: string;
+  naturalXDirection: boolean;
+  xDirectionSymmetric: boolean;
+  naturalYDirection: boolean;
+  yDirectionSymmetric: boolean;
+  associative: boolean;
+  fitted: boolean;
+};
+
+export type InventorSketchCircularPatternSummary = {
+  index: number;
+  elementCount: number;
+  count: number;
+  angleExpression: string;
+  naturalAxisDirection: boolean;
+  symmetric: boolean;
+  associative: boolean;
+  fitted: boolean;
+};
+
+export type InventorSketchConstraintSummary = {
+  index: number;
+  constraintType: string;
+};
+
+export type InventorSketchDimensionSummary = {
+  index: number;
+  dimensionType: string;
+  parameterName: string | null;
+  expression: string | null;
+  driven: boolean;
+};
+
+export type InventorPartFeatureSummary = {
+  name: string;
+  operation: string;
+  profileIndex: number;
+  bodyCount: number;
+  extent: string;
+  direction: string;
+};
+
+export type InventorOccurrenceSummary = {
+  name: string;
+  fullFileName: string | null;
+  documentType: number;
+  documentTypeName: string;
+  grounded: boolean;
+  suppressed: boolean;
+  visible: boolean;
+  translationCm: [number, number, number];
+  transformation: number[];
+  rangeBox: InventorBoxSummary | null;
+  preciseRangeBox: InventorBoxSummary | null;
+  orientedMinimumRangeBox: InventorOrientedBoxSummary | null;
+};
+
+export type InventorBoxSummary = {
+  minPointCm: [number, number, number];
+  maxPointCm: [number, number, number];
+};
+
+export type InventorOrientedBoxSummary = {
+  cornerPointCm: [number, number, number];
+  directionOneCm: [number, number, number];
+  directionTwoCm: [number, number, number];
+  directionThreeCm: [number, number, number];
+  lengthOneCm: number;
+  lengthTwoCm: number;
+  lengthThreeCm: number;
+};
+
+export type InventorBodyEdgeSummary = {
+  index: number;
+  geometryType: number;
+  geometryTypeName: string | null;
+  startPointCm: [number, number, number];
+  endPointCm: [number, number, number];
+};
+
+export type InventorSurfaceBodySummary = {
+  index: number;
+  faceCount: number;
+  edgeCount: number;
+  vertexCount: number;
+  volumeCm3: number | null;
+};
+
+export type InventorOccurrenceFaceSummary = {
+  index: number;
+  surfaceType: number;
+  area: number;
+  normal: [number, number, number] | null;
+};
+
+export type InventorBodyFaceSummary = {
+  index: number;
+  surfaceType: number;
+  area: number;
+  normal: [number, number, number] | null;
+};
+
+export type InventorWorkPlaneSummary = {
+  name: string;
+  basePlaneName: string;
+  offset: string;
+};
+
+export type InventorWorkPointSummary = {
+  name: string;
+  locationCm: [number, number, number];
+};
+
+export type InventorWorkAxisSummary = {
+  name: string;
+  pointOneName: string;
+  pointTwoName: string;
+  createdWorkPoints: string[];
+};
+
+export type InventorHoleFeatureSummary = {
+  name: string;
+  holeCount: number;
+  diameter: string;
+  depth: string;
+  direction: string;
+};
+
+export type InventorDraftFeatureSummary = {
+  name: string;
+  bodyIndex: number;
+  faceCount: number;
+  fixedPlaneName: string;
+  angle: string;
+  directionReversed: boolean;
+};
+
+export type InventorEdgeFeatureSummary = {
+  name: string;
+  edgeCount: number;
+  size: string;
+};
+
+export type InventorPatternFeatureSummary = {
+  name: string;
+  featureCount: number;
+  xCount: number;
+  xSpacing: string;
+  yCount: number;
+  ySpacing: string | null;
+  computeType?: InventorPatternComputeType | null;
+};
+
+export type InventorCircularPatternFeatureSummary = {
+  name: string;
+  featureCount: number;
+  count: number;
+  angle: string;
+  axis: string;
+  fitWithinAngle: boolean;
+  computeType?: InventorPatternComputeType | null;
+};
+
+export type InventorConstraintSummary = {
+  name: string;
+  constraintType: string;
+  occurrenceOne: string;
+  faceIndexOne: number;
+  occurrenceTwo: string;
+  faceIndexTwo: number;
+  offset: string;
+};
+
+export type InventorInsertConstraintSummary = {
+  name: string;
+  constraintType: "insert";
+  occurrenceOne: string;
+  bodyIndexOne: number;
+  edgeIndexOne: number;
+  occurrenceTwo: string;
+  bodyIndexTwo: number;
+  edgeIndexTwo: number;
+  offset: string;
+  axesOpposed: boolean;
+};
+
+export type InventorPartInspection = {
+  workPlanes: { name: string }[];
+  workAxes: { name: string }[];
+  workPoints: { name: string }[];
+  sketches: InventorSketchSummary[];
+  extrusions: { name: string }[];
+  revolutions: { name: string }[];
+  sweeps: { name: string }[];
+  lofts: { name: string }[];
+  ribs: { name: string }[];
+  holes: { name: string }[];
+  drafts: { name: string }[];
+  shells: { name: string }[];
+  fillets: { name: string }[];
+  chamfers: { name: string }[];
+  mirrors: { name: string }[];
+  combines: { name: string }[];
+  splits: { name: string }[];
+  coils: { name: string }[];
+  rectangularPatterns: { name: string }[];
+  circularPatterns: { name: string }[];
+  surfaceBodiesCount: number;
+  userParameters: InventorUserParameter[];
+};
+
+export type InventorAssemblyInspection = {
+  occurrences: InventorOccurrenceSummary[];
+};
+
+export type InventorDrawingInspection = {
+  sheets: {
+    name: string;
+    size: string;
+    drawingViews: {
+      name: string;
+      scaleString: string;
+    }[];
+  }[];
+};
+
+export type InventorPlanarSketchInput = {
+  sketchName?: string;
+  plane?: InventorSketchPlane;
+  workPlaneName?: string;
+  units?: InventorLengthUnits;
+  entities: InventorSketchEntity[];
+};
+
+export type InventorSketchEntitiesAppendInput = {
+  sketchName: string;
+  units?: InventorLengthUnits;
+  entities: InventorSketchEntity[];
+};
+
+export type InventorSketchRenameInput = {
+  sketchName: string;
+  newName: string;
+};
+
+export type InventorSketchEntityDeleteInput = {
+  sketchName: string;
+  lineIndices?: number[];
+  circleIndices?: number[];
+  arcIndices?: number[];
+  pointIndices?: number[];
+  ellipseIndices?: number[];
+  ellipticalArcIndices?: number[];
+  splineIndices?: number[];
+  controlPointSplineIndices?: number[];
+  textBoxIndices?: number[];
+  sketchImageIndices?: number[];
+};
+
+export type InventorSketchLineEditInput = {
+  sketchName: string;
+  lineIndex: number;
+  start?: [number, number];
+  end?: [number, number];
+  units?: InventorLengthUnits;
+  construction?: boolean;
+};
+
+export type InventorSketchCircleEditInput = {
+  sketchName: string;
+  circleIndex: number;
+  center?: [number, number];
+  radius?: number;
+  units?: InventorLengthUnits;
+  construction?: boolean;
+};
+
+export type InventorSketchArcEditInput = {
+  sketchName: string;
+  arcIndex: number;
+  center?: [number, number];
+  start?: [number, number];
+  end?: [number, number];
+  units?: InventorLengthUnits;
+  construction?: boolean;
+};
+
+export type InventorSketchPointEditInput = {
+  sketchName: string;
+  pointIndex: number;
+  point?: [number, number];
+  units?: InventorLengthUnits;
+  holeCenter?: boolean;
+};
+
+export type InventorSketchEllipseEditInput = {
+  sketchName: string;
+  ellipseIndex: number;
+  center?: [number, number];
+  majorRadius?: number;
+  minorRadius?: number;
+  units?: InventorLengthUnits;
+  construction?: boolean;
+};
+
+export type InventorSketchEllipticalArcEditInput = {
+  sketchName: string;
+  ellipticalArcIndex: number;
+  center?: [number, number];
+  majorRadius?: number;
+  minorRadius?: number;
+  units?: InventorLengthUnits;
+  construction?: boolean;
+};
+
+export type InventorSketchSplineEditInput = {
+  sketchName: string;
+  splineIndex: number;
+  construction?: boolean;
+  closed?: boolean;
+  tension?: number;
+};
+
+export type InventorSketchControlPointSplineEditInput = {
+  sketchName: string;
+  controlPointSplineIndex: number;
+  construction?: boolean;
+};
+
+export type InventorSketchTextBoxEditInput = {
+  sketchName: string;
+  textBoxIndex: number;
+  text?: string;
+  formattedText?: string;
+  origin?: [number, number];
+  width?: number;
+  height?: number;
+  units?: InventorLengthUnits;
+  showBoundaries?: boolean;
+};
+
+export type InventorSketchImageEditInput = {
+  sketchName: string;
+  sketchImageIndex: number;
+  position?: [number, number];
+  width?: number;
+  height?: number;
+  units?: InventorLengthUnits;
+  visible?: boolean;
+  transparent?: boolean;
+  name?: string;
+};
+
+export type InventorSketchPointReference = {
+  entityType: "line" | "circle" | "arc" | "point";
+  entityIndex: number;
+  pointRole: "start" | "end" | "center" | "point";
+};
+
+export type InventorSketchEntityReference = {
+  entityType: "line" | "circle" | "arc" | "point";
+  entityIndex: number;
+};
+
+export type InventorSketchMoveInput = {
+  sketchName: string;
+  entities: InventorSketchEntityReference[];
+  vector: [number, number];
+  units?: InventorLengthUnits;
+  copy?: boolean;
+};
+
+export type InventorSketchRotateInput = {
+  sketchName: string;
+  entities: InventorSketchEntityReference[];
+  center: [number, number];
+  angleDegrees: number;
+  units?: InventorLengthUnits;
+  copy?: boolean;
+};
+
+export type InventorSketchOffsetInput = {
+  sketchName: string;
+  entities: InventorSketchEntityReference[];
+  distance: number;
+  units?: InventorLengthUnits;
+  naturalOffsetDirection?: boolean;
+  includeConnectedEntities?: boolean;
+  createOffsetConstraints?: boolean;
+};
+
+export type InventorSketchFilletInput = {
+  sketchName: string;
+  lineIndexOne: number;
+  lineIndexTwo: number;
+  nearPointOne: [number, number];
+  nearPointTwo: [number, number];
+  radius: number;
+  units?: InventorLengthUnits;
+};
+
+export type InventorSketchTransformSummary = {
+  affectedEntityCount: number;
+  createdEntityCount: number;
+  copy: boolean;
+};
+
+export type InventorSketchOffsetSummary = {
+  affectedEntityCount: number;
+  createdEntityCount: number;
+  distanceCm: number;
+  naturalOffsetDirection: boolean;
+  includeConnectedEntities: boolean;
+  createOffsetConstraints: boolean;
+};
+
+export type InventorSketchOffsetByPointInput = {
+  sketchName: string;
+  entities: InventorSketchEntityReference[];
+  offsetPoint: [number, number];
+  units?: InventorLengthUnits;
+  includeConnectedEntities?: boolean;
+  createOffsetConstraints?: boolean;
+};
+
+export type InventorSketchOffsetByPointSummary = {
+  affectedEntityCount: number;
+  createdEntityCount: number;
+  offsetPointCm: [number, number];
+  includeConnectedEntities: boolean;
+  createOffsetConstraints: boolean;
+};
+
+export type InventorSketchRectangularPatternInput = {
+  sketchName: string;
+  entities: InventorSketchEntityReference[];
+  xDirectionEntity: InventorSketchEntityReference;
+  xCount: number;
+  xSpacing: number;
+  yDirectionEntity?: InventorSketchEntityReference;
+  yCount?: number;
+  ySpacing?: number;
+  units?: InventorLengthUnits;
+  naturalXDirection?: boolean;
+  xDirectionSymmetric?: boolean;
+  naturalYDirection?: boolean;
+  yDirectionSymmetric?: boolean;
+  associative?: boolean;
+  fitted?: boolean;
+};
+
+export type InventorSketchRectangularPatternEditInput = {
+  sketchName: string;
+  patternIndex: number;
+  xCount?: number;
+  xSpacing?: number;
+  yCount?: number;
+  ySpacing?: number;
+  units?: InventorLengthUnits;
+  naturalXDirection?: boolean;
+  xDirectionSymmetric?: boolean;
+  naturalYDirection?: boolean;
+  yDirectionSymmetric?: boolean;
+  associative?: boolean;
+  fitted?: boolean;
+};
+
+export type InventorSketchCircularPatternInput = {
+  sketchName: string;
+  entities: InventorSketchEntityReference[];
+  axisEntity: InventorSketchEntityReference;
+  count: number;
+  angleDegrees?: number;
+  naturalAxisDirection?: boolean;
+  symmetric?: boolean;
+  associative?: boolean;
+  fitted?: boolean;
+};
+
+export type InventorSketchCircularPatternEditInput = {
+  sketchName: string;
+  patternIndex: number;
+  count?: number;
+  angleDegrees?: number;
+  naturalAxisDirection?: boolean;
+  symmetric?: boolean;
+  associative?: boolean;
+  fitted?: boolean;
+};
+
+export type InventorSketchLineConstraintInput = {
+  sketchName: string;
+  constraintType: "horizontal" | "vertical" | "parallel" | "perpendicular" | "collinear";
+  lineIndex?: number;
+  lineIndexOne?: number;
+  lineIndexTwo?: number;
+};
+
+export type InventorSketchEqualLengthConstraintInput = {
+  sketchName: string;
+  lineIndexOne: number;
+  lineIndexTwo: number;
+};
+
+export type InventorSketchSymmetryConstraintInput = {
+  sketchName: string;
+  lineIndexOne: number;
+  lineIndexTwo: number;
+  symmetryLineIndex: number;
+};
+
+export type InventorSketchCoincidentConstraintInput = {
+  sketchName: string;
+  pointOne: InventorSketchPointReference;
+  pointTwo: InventorSketchPointReference;
+};
+
+export type InventorSketchTangentConstraintInput = {
+  sketchName: string;
+  entityOne: InventorSketchEntityReference;
+  entityTwo: InventorSketchEntityReference;
+};
+
+export type InventorSketchCirclePairConstraintInput = {
+  sketchName: string;
+  circleIndexOne: number;
+  circleIndexTwo: number;
+};
+
+export type InventorSketchMidpointConstraintInput = {
+  sketchName: string;
+  point: InventorSketchPointReference;
+  lineIndex: number;
+};
+
+export type InventorSketchPointConstraintInput = {
+  sketchName: string;
+  constraintType: "horizontal_align" | "vertical_align";
+  pointOne: InventorSketchPointReference;
+  pointTwo: InventorSketchPointReference;
+};
+
+export type InventorSketchGroundConstraintInput = {
+  sketchName: string;
+  entity: InventorSketchEntityReference;
+};
+
+export type InventorSketchMidpointToArcConstraintInput = {
+  sketchName: string;
+  point: InventorSketchPointReference;
+  arcIndex: number;
+};
+
+export type InventorSketchSmoothConstraintInput = {
+  sketchName: string;
+  entityOne: InventorSketchEntityReference;
+  entityTwo: InventorSketchEntityReference;
+  proximityPoint: [number, number];
+  units?: InventorLengthUnits;
+};
+
+export type InventorSketchDimensionInput =
+  | {
+      type: "two_point_distance";
+      sketchName: string;
+      pointOne: InventorSketchPointReference;
+      pointTwo: InventorSketchPointReference;
+      orientation?: "aligned" | "horizontal" | "vertical";
+      textPoint: [number, number];
+      units?: InventorLengthUnits;
+      driven?: boolean;
+    }
+  | {
+      type: "three_point_angle";
+      sketchName: string;
+      pointOne: InventorSketchPointReference;
+      pointTwo: InventorSketchPointReference;
+      pointThree: InventorSketchPointReference;
+      textPoint: [number, number];
+      units?: InventorLengthUnits;
+      driven?: boolean;
+    }
+  | {
+      type: "circle_radius";
+      sketchName: string;
+      circleIndex: number;
+      textPoint: [number, number];
+      units?: InventorLengthUnits;
+      driven?: boolean;
+    }
+  | {
+      type: "circle_diameter";
+      sketchName: string;
+      circleIndex: number;
+      textPoint: [number, number];
+      units?: InventorLengthUnits;
+      driven?: boolean;
+    }
+  | {
+      type: "offset";
+      sketchName: string;
+      lineIndex: number;
+      entity: InventorSketchEntityReference;
+      textPoint: [number, number];
+      units?: InventorLengthUnits;
+      linearDiameter?: boolean;
+      driven?: boolean;
+    }
+  | {
+      type: "tangent_distance";
+      sketchName: string;
+      entityOne: InventorSketchEntityReference;
+      entityTwo: InventorSketchEntityReference;
+      proximityPointOne: [number, number];
+      proximityPointTwo: [number, number];
+      textPoint: [number, number];
+      units?: InventorLengthUnits;
+      linearDiameter?: boolean;
+      driven?: boolean;
+    };
+
+export type InventorSketchDimensionEditInput = {
+  sketchName: string;
+  dimensionIndex: number;
+  expression?: string;
+  driven?: boolean;
+};
+
+export type InventorSketchConstraintDeleteInput = {
+  sketchName: string;
+  constraintIndices: number[];
+};
+
+export type InventorSketchDimensionDeleteInput = {
+  sketchName: string;
+  dimensionIndices: number[];
+};
+
+export type InventorSketchAngularDimensionInput = {
+  sketchName: string;
+  lineIndexOne: number;
+  lineIndexTwo: number;
+  textPoint: [number, number];
+  units?: InventorLengthUnits;
+  driven?: boolean;
+};
+
+export type InventorExtrudeInput = {
+  sketchName: string;
+  profileIndex?: number;
+  distanceExpression: string;
+  operation?: InventorFeatureOperation;
+  direction?: InventorExtentDirection;
+  featureName?: string;
+};
+
+export type InventorRevolveInput = {
+  sketchName: string;
+  profileIndex?: number;
+  axis?: InventorRevolveAxis;
+  angleExpression?: string;
+  operation?: InventorFeatureOperation;
+  direction?: Exclude<InventorExtentDirection, "symmetric">;
+  featureName?: string;
+};
+
+export type InventorDrawingBaseViewInput = {
+  modelPath?: string;
+  scale?: number;
+  orientation?: InventorDrawingViewOrientation;
+  style?: InventorDrawingViewStyle;
+  position?: [number, number];
+  positionUnits?: InventorLengthUnits;
+  drawingPath?: string;
+};
+
+export type InventorOccurrenceInsertInput = {
+  componentPath: string;
+  translation?: [number, number, number];
+  units?: InventorLengthUnits;
+  grounded?: boolean;
+};
+
+export type InventorDrilledHolesInput = {
+  sketchName?: string;
+  plane?: InventorSketchPlane;
+  workPlaneName?: string;
+  units?: InventorLengthUnits;
+  points: [number, number][];
+  diameterExpression: string;
+  depthExpression: string;
+  direction?: Exclude<InventorExtentDirection, "symmetric">;
+  featureName?: string;
+};
+
+export type InventorEdgeFeatureInput = {
+  bodyIndex?: number;
+  edgeIndices: number[];
+  sizeExpression: string;
+  featureName?: string;
+};
+
+export type InventorRectangularPatternInput = {
+  featureNames: string[];
+  xDirection?: InventorRevolveAxis;
+  xCount: number;
+  xSpacingExpression: string;
+  yDirection?: InventorRevolveAxis;
+  yCount?: number;
+  ySpacingExpression?: string;
+  featureName?: string;
+};
+
+export type InventorFaceConstraintInput = {
+  constraintType: "mate" | "flush";
+  occurrenceOne: string;
+  bodyIndexOne?: number;
+  faceIndexOne: number;
+  occurrenceTwo: string;
+  bodyIndexTwo?: number;
+  faceIndexTwo: number;
+  offsetExpression?: string;
+};
+
+export type InventorInsertConstraintInput = {
+  occurrenceOne: string;
+  bodyIndexOne?: number;
+  edgeIndexOne: number;
+  occurrenceTwo: string;
+  bodyIndexTwo?: number;
+  edgeIndexTwo: number;
+  offsetExpression?: string;
+  axesOpposed?: boolean;
+};
+
+export type InventorWorkPlaneOffsetInput = {
+  plane?: InventorSketchPlane;
+  workPlaneName?: string;
+  offsetExpression: string;
+  featureName?: string;
+};
+
+export type InventorWorkPointInput = {
+  location: [number, number, number];
+  units?: InventorLengthUnits;
+  pointName?: string;
+};
+
+export type InventorWorkAxisInput = {
+  pointOne?: [number, number, number];
+  pointTwo?: [number, number, number];
+  pointOneWorkPointName?: string;
+  pointTwoWorkPointName?: string;
+  units?: InventorLengthUnits;
+  axisName?: string;
+};
+
+export type InventorNamedEntityDeleteInput = {
+  name: string;
+};
+
+export type InventorShellDirection = "inside" | "outside" | "both";
+
+export type InventorShellInput = {
+  bodyIndex?: number;
+  removeFaceIndices?: number[];
+  thicknessExpression: string;
+  direction?: InventorShellDirection;
+  featureName?: string;
+};
+
+export type InventorShellFeatureSummary = {
+  name: string;
+  bodyIndex: number;
+  removeFaceCount: number;
+  thickness: string;
+  direction: InventorShellDirection;
+};
+
+export type InventorRevolveEditInput = {
+  featureName: string;
+  angleExpression: string;
+  operation?: InventorFeatureOperation;
+  direction?: Exclude<InventorExtentDirection, "symmetric">;
+};
+
+export type InventorShellEditInput = {
+  featureName: string;
+  thicknessExpression: string;
+  direction?: InventorShellDirection;
+};
+
+export type InventorFaceDraftEditInput = {
+  featureName: string;
+  draftAngleExpression: string;
+  directionReversed?: boolean;
+};
+
+export type InventorRectangularPatternEditInput = {
+  featureName: string;
+  xCount: number;
+  xSpacingExpression: string;
+  yCount?: number;
+  ySpacingExpression?: string;
+  computeType?: InventorPatternComputeType;
+};
+
+export type InventorCircularPatternEditInput = {
+  featureName: string;
+  count: number;
+  angleExpression?: string;
+  fitWithinAngle?: boolean;
+  computeType?: InventorPatternComputeType;
+};
+
+export type InventorMirrorEditInput = {
+  featureName: string;
+  plane?: InventorSketchPlane;
+  workPlaneName?: string;
+  computeType?: InventorPatternComputeType;
+  operation?: InventorFeatureOperation;
+  removeOriginal?: boolean;
+};
+
+export type InventorFaceDraftInput = {
+  bodyIndex?: number;
+  faceIndices: number[];
+  plane?: InventorSketchPlane;
+  workPlaneName?: string;
+  draftAngleExpression: string;
+  directionReversed?: boolean;
+  featureName?: string;
+};
+
+export type InventorMirrorFeaturesInput = {
+  featureNames: string[];
+  plane?: InventorSketchPlane;
+  workPlaneName?: string;
+  computeType?: InventorPatternComputeType;
+  operation?: InventorFeatureOperation;
+  removeOriginal?: boolean;
+  featureName?: string;
+};
+
+export type InventorMirrorFeatureSummary = {
+  name: string;
+  featureCount: number;
+  mirrorPlaneName: string;
+  computeType: InventorPatternComputeType;
+  operation: InventorFeatureOperation;
+  removeOriginal: boolean;
+};
+
+export type InventorCombineBodiesInput = {
+  baseBodyIndex: number;
+  toolBodyIndices: number[];
+  operation: Exclude<InventorFeatureOperation, "new_body">;
+  keepToolBodies?: boolean;
+  featureName?: string;
+};
+
+export type InventorCombineFeatureSummary = {
+  name: string;
+  baseBodyIndex: number;
+  toolBodyCount: number;
+  operation: Exclude<InventorFeatureOperation, "new_body">;
+  keepToolBodies: boolean;
+  bodyCount: number;
+};
+
+export type InventorSplitBodyInput = {
+  bodyIndex?: number;
+  plane?: InventorSketchPlane;
+  workPlaneName?: string;
+  featureName?: string;
+};
+
+export type InventorSplitFeatureSummary = {
+  name: string;
+  bodyIndex: number;
+  splitPlaneName: string;
+  bodyCount: number;
+};
+
+export type InventorCoilInput = {
+  sketchName: string;
+  profileIndex?: number;
+  axis?: InventorRevolveAxis;
+  revolutionsExpression: string;
+  heightExpression: string;
+  operation?: Exclude<InventorFeatureOperation, "new_body">;
+  clockwiseRotation?: boolean;
+  axisDirectionReversed?: boolean;
+  taperAngleExpression?: string;
+  featureName?: string;
+};
+
+export type InventorFeatureRenameInput = {
+  featureName: string;
+  newName: string;
+};
+
+export type InventorFeatureSuppressInput = {
+  featureName: string;
+  suppressed: boolean;
+};
+
+export type InventorFeatureDeleteInput = {
+  featureName: string;
+};
+
+export type InventorExtrudeEditInput = {
+  featureName: string;
+  distanceExpression: string;
+  direction?: InventorExtentDirection;
+  operation?: InventorFeatureOperation;
+};
+
+export type InventorCoilFeatureSummary = {
+  name: string;
+  sketchName: string;
+  profileIndex: number;
+  axis: string;
+  revolutions: string;
+  height: string;
+  operation: Exclude<InventorFeatureOperation, "new_body">;
+  bodyCount: number;
+};
+
+export type InventorPartFeatureListEntry = {
+  name: string;
+  featureType: string;
+  suppressed: boolean;
+  operation: string | null;
+  bodyCount: number | null;
+};
+
+export type InventorCircularPatternInput = {
+  featureNames: string[];
+  axis?: InventorRevolveAxis;
+  count: number;
+  angleExpression?: string;
+  fitWithinAngle?: boolean;
+  featureName?: string;
+};
+
+export type InventorSweepInput = {
+  profileSketchName: string;
+  profileIndex?: number;
+  pathSketchName: string;
+  pathEntityIndex?: number;
+  operation?: InventorFeatureOperation;
+  featureName?: string;
+};
+
+export type InventorSweepFeatureSummary = {
+  name: string;
+  operation: string;
+  profileSketchName: string;
+  profileIndex: number;
+  pathSketchName: string;
+  pathEntityIndex: number;
+  bodyCount: number;
+};
+
+export type InventorSweepEditInput = {
+  featureName: string;
+  profileSketchName?: string;
+  profileIndex?: number;
+  pathSketchName?: string;
+  pathEntityIndex?: number;
+};
+
+export type InventorLoftInput = {
+  sectionSketchNames: string[];
+  profileIndices?: number[];
+  operation?: InventorFeatureOperation;
+  featureName?: string;
+};
+
+export type InventorLoftFeatureSummary = {
+  name: string;
+  operation: string;
+  sectionCount: number;
+  sectionSketchNames: string[];
+  bodyCount: number;
+};
+
+export type InventorLoftEditInput = {
+  featureName: string;
+  sectionSketchNames: string[];
+  profileIndices?: number[];
+  operation?: InventorFeatureOperation;
+};
+
+export type InventorRibExtentType = "to_next" | "finite";
+
+export type InventorRibInput = {
+  sketchName: string;
+  entities: InventorSketchEntityReference[];
+  thicknessExpression: string;
+  isRib?: boolean;
+  directionReversed?: boolean;
+  thicknessDirection?: Exclude<InventorExtentDirection, "symmetric"> | "symmetric";
+  extentType?: InventorRibExtentType;
+  extentDistanceExpression?: string;
+  extendProfile?: boolean;
+  thicknessPlane?: "sketch" | "root";
+  featureName?: string;
+};
+
+export type InventorRibFeatureSummary = {
+  name: string;
+  sketchName: string;
+  entityCount: number;
+  thickness: string;
+  isRib: boolean;
+  directionReversed: boolean;
+  thicknessDirection: InventorExtentDirection;
+  extentType: InventorRibExtentType;
+  extentDistance: string | null;
+  extendProfile: boolean;
+  thicknessPlane: "sketch" | "root";
+  bodyCount: number;
+};
+
+export type InventorProjectedViewInput = {
+  parentViewName: string;
+  position?: [number, number];
+  positionUnits?: InventorLengthUnits;
+  style?: InventorDrawingViewStyle;
+  drawingPath?: string;
+};
+
+export type InventorEnsureDocumentInput = {
+  documentType: InventorDocumentType;
+  filePath?: string;
+  forceNew?: boolean;
+};
+
+export type InventorEnsureDocumentSummary = {
+  document: InventorDocumentSummary;
+  createdDocument: InventorDocumentSummary;
+  visible: boolean;
+  action: InventorEnsureDocumentAction;
+  requestedPath: string | null;
+};
+
+export type InventorCloseDocumentInput = {
+  documentId?: string;
+  saveChanges?: boolean;
+};
+
+export type InventorCloseDocumentSummary = {
+  closedDocument: InventorDocumentSummary;
+  saveChanges: boolean;
+  remainingDocumentsCount: number;
+  activeDocument: InventorDocumentSummary | null;
+};
+
+export type InventorAssemblyConstraintInfo = {
+  name: string;
+  objectTypeCode: number;
+  objectTypeName: string | null;
+  constraintType: string;
+  occurrenceOne: string | null;
+  occurrenceTwo: string | null;
+  suppressed: boolean;
+  visible: boolean;
+  healthStatusCode: number;
+  healthStatusName: string | null;
+};
+
+export type InventorAssemblyJointInfo = {
+  name: string;
+  jointTypeCode: number;
+  jointTypeName: string | null;
+  occurrenceOne: string | null;
+  occurrenceTwo: string | null;
+  suppressed: boolean;
+  visible: boolean;
+  locked: boolean;
+  healthStatusCode: number;
+  healthStatusName: string | null;
+};
+
+export type InventorAssemblyRelationshipsSummary = {
+  document: InventorDocumentSummary;
+  constraints: InventorAssemblyConstraintInfo[];
+  joints: InventorAssemblyJointInfo[];
+};
+
+export type InventorInterferenceSummary = {
+  occurrenceOne: string;
+  occurrenceTwo: string;
+  volumeCm3: number;
+  centroidCm: [number, number, number];
+  interferenceBody: InventorSurfaceBodySummary | null;
+};
+
+export type InventorAssemblyInterferenceReport = {
+  document: InventorDocumentSummary;
+  analyzedOccurrenceNames: string[];
+  interferenceCount: number;
+  interferences: InventorInterferenceSummary[];
+};
+
+export type InventorCaptureViewName =
+  | "front"
+  | "back"
+  | "left"
+  | "right"
+  | "top"
+  | "bottom"
+  | "iso_top_right"
+  | "iso_top_left";
+
+const FULL_INVENTOR_CAPTURE_VIEWS: InventorCaptureViewName[] = [
+  "front",
+  "back",
+  "left",
+  "right",
+  "top",
+  "bottom",
+  "iso_top_right",
+  "iso_top_left",
+];
+
+export type InventorSectionViewType = "half" | "quarter" | "three_quarter";
+
+export type InventorCaptureViewsInput = {
+  outputDir: string;
+  views?: InventorCaptureViewName[];
+  width?: number;
+  height?: number;
+  fit?: boolean;
+  perspective?: boolean;
+};
+
+export type InventorCapturedViewSummary = {
+  view: InventorCaptureViewName;
+  filePath: string;
+  width: number;
+  height: number;
+};
+
+export type InventorCaptureViewsSummary = {
+  document: InventorDocumentSummary;
+  outputDir: string;
+  width: number;
+  height: number;
+  fit: boolean;
+  perspective: boolean;
+  capturedViews: InventorCapturedViewSummary[];
+};
+
+export type InventorCaptureSectionViewsInput = {
+  outputDir: string;
+  sectionType?: InventorSectionViewType;
+  plane?: InventorSketchPlane;
+  workPlaneName?: string;
+  secondPlane?: InventorSketchPlane;
+  secondWorkPlaneName?: string;
+  views?: InventorCaptureViewName[];
+  width?: number;
+  height?: number;
+  fit?: boolean;
+  perspective?: boolean;
+};
+
+export type InventorCaptureSectionViewsSummary = {
+  document: InventorDocumentSummary;
+  outputDir: string;
+  sectionType: InventorSectionViewType;
+  sectionPlaneName: string;
+  secondSectionPlaneName: string | null;
+  width: number;
+  height: number;
+  fit: boolean;
+  perspective: boolean;
+  capturedViews: InventorCapturedViewSummary[];
+};
+
+export type InventorPartBodyDistanceSummary = {
+  bodyOneIndex: number;
+  bodyTwoIndex: number;
+  distanceCm: number | null;
+  status: "ok" | "touching_or_overlapping" | "error";
+  error: string | null;
+};
+
+export type InventorPartBodyValidationSummary = {
+  index: number;
+  faceCount: number;
+  edgeCount: number;
+  vertexCount: number;
+  volumeCm3: number | null;
+  rangeBox: InventorBoxSummary | null;
+  preciseRangeBox: InventorBoxSummary | null;
+  orientedMinimumRangeBox: InventorOrientedBoxSummary | null;
+  volumeRatioToPrimary: number | null;
+  distanceToPrimaryCm: number | null;
+  distanceToPrimaryStatus: "primary" | "ok" | "touching_or_overlapping" | "error" | null;
+  suspiciousReasons: string[];
+};
+
+export type InventorPart3dValidationReport = {
+  document: InventorDocumentSummary;
+  bodyCount: number;
+  primaryBodyIndex: number | null;
+  floatingBodyIndices: number[];
+  suspiciousBodyIndices: number[];
+  bodies: InventorPartBodyValidationSummary[];
+  bodyDistances: InventorPartBodyDistanceSummary[];
+  warnings: string[];
+  outputDir: string | null;
+  capturedViews: InventorCapturedViewSummary[];
+  capturedSectionViews: InventorCapturedViewSummary[];
+};
+
+export type InventorPart3dReviewFinding = {
+  severity: "info" | "warning" | "critical";
+  kind:
+    | "multiple_bodies"
+    | "floating_body"
+    | "small_body"
+    | "touching_separate_body"
+    | "distance_measure_failed"
+    | "visual_review_required"
+    | "no_issues_detected";
+  bodyIndex: number | null;
+  message: string;
+  suggestedAction: string | null;
+};
+
+export type InventorPart3dReviewReport = {
+  document: InventorDocumentSummary;
+  summary: string;
+  findings: InventorPart3dReviewFinding[];
+  recommendedNextSteps: string[];
+  validation: InventorPart3dValidationReport;
+};
+
+export type InventorPart3dMultimodalFinding = {
+  severity: "info" | "warning" | "critical";
+  confidence: "low" | "medium" | "high";
+  title: string;
+  evidence: string;
+  recommendation: string | null;
+};
+
+export type InventorPart3dMultimodalVisualReview = {
+  summary: string;
+  overallRisk: "low" | "medium" | "high";
+  referenceFit: "high" | "medium" | "low" | "not_provided";
+  referenceDeviations: string[];
+  implementationGaps: string[];
+  visualFindings: InventorPart3dMultimodalFinding[];
+  possibleImprovements: string[];
+  uncertaintyNotes: string[];
+};
+
+export type InventorPart3dMultimodalPreparedImage = {
+  kind: "exterior" | "section";
+  view: InventorCaptureViewName;
+  originalFilePath: string;
+  preparedFilePath: string;
+  mediaType: string;
+  width: number;
+  height: number;
+};
+
+export type InventorPart3dMultimodalReferenceImage = {
+  source: string;
+  sourceType: "local_path" | "url";
+  originalFilePath: string;
+  preparedFilePath: string;
+  mediaType: string;
+};
+
+export type InventorPart3dMultimodalReviewReport = {
+  document: InventorDocumentSummary;
+  model: string;
+  reviewFocus: string | null;
+  outputDir: string;
+  preparedImages: InventorPart3dMultimodalPreparedImage[];
+  referenceImages: InventorPart3dMultimodalReferenceImage[];
+  heuristicReview: InventorPart3dReviewReport;
+  multimodalReview: InventorPart3dMultimodalVisualReview;
+  combinedRecommendedNextSteps: string[];
+  openAiResponseId: string | null;
+  usage: OpenAiUsageSummary | null;
+};
+
+export type InventorDesignReviewDecision = "ready" | "needs_revision" | "blocked";
+export type InventorDesignReviewMultimodalStatus = "used" | "skipped" | "unavailable" | "failed";
+
+export type InventorPartDesignInspectionSnapshot = {
+  sketchCount: number;
+  featureCount: number;
+  surfaceBodiesCount: number;
+  userParameterCount: number;
+  namedWorkFeatureCount: number;
+};
+
+export type InventorPartDesignMultimodalAudit = {
+  model: string;
+  reviewFocus: string | null;
+  preparedImages: InventorPart3dMultimodalPreparedImage[];
+  referenceImages: InventorPart3dMultimodalReferenceImage[];
+  summary: string;
+  overallRisk: "low" | "medium" | "high";
+  referenceFit: "high" | "medium" | "low" | "not_provided";
+  referenceDeviations: string[];
+  implementationGaps: string[];
+  visualFindings: InventorPart3dMultimodalFinding[];
+  possibleImprovements: string[];
+  uncertaintyNotes: string[];
+  openAiResponseId: string | null;
+  usage: OpenAiUsageSummary | null;
+};
+
+export type InventorDesignWithReviewReport = {
+  document: InventorDocumentSummary;
+  stageDescription: string | null;
+  decision: InventorDesignReviewDecision;
+  summary: string;
+  inspectionSnapshot: InventorPartDesignInspectionSnapshot;
+  multimodalStatus: InventorDesignReviewMultimodalStatus;
+  multimodalError: string | null;
+  blockingReasons: string[];
+  cautionReasons: string[];
+  recommendedActions: string[];
+  heuristicReview: InventorPart3dReviewReport;
+  multimodalAudit: InventorPartDesignMultimodalAudit | null;
+};
+
+export type InventorAssemblyVisibilityViewSummary = {
+  view: InventorCaptureViewName;
+  visibleOccurrenceNames: string[];
+  hiddenOccurrenceNames: string[];
+  visibleCount: number;
+  hiddenCount: number;
+};
+
+export type InventorAssemblyVisibilityReport = {
+  document: InventorDocumentSummary;
+  analyzedOccurrenceNames: string[];
+  percentageVisible: number;
+  compact: boolean;
+  fit: boolean;
+  perspective: boolean;
+  views: InventorAssemblyVisibilityViewSummary[];
+  hiddenInAllViews: string[];
+};
+
+export type InventorOccurrenceDofSummary = {
+  name: string;
+  grounded: boolean;
+  suppressed: boolean;
+  available: boolean;
+  translationDegreesCount: number;
+  rotationDegreesCount: number;
+  translationVectorsCm: [number, number, number][];
+  rotationVectorsCm: [number, number, number][];
+  dofCenterCm: [number, number, number] | null;
+  hasAnyDegreesOfFreedom: boolean;
+  error: string | null;
+};
+
+export type InventorAssemblyDofReport = {
+  document: InventorDocumentSummary;
+  analyzedOccurrenceNames: string[];
+  occurrences: InventorOccurrenceDofSummary[];
+};
+
+export type InventorMinimumDistanceSummary = {
+  occurrenceOne: string;
+  occurrenceTwo: string;
+  distanceCm: number | null;
+  status: "ok" | "coincident_or_touching" | "error";
+  error: string | null;
+};
+
+export type InventorAssemblyValidationReport = {
+  document: InventorDocumentSummary;
+  analyzedOccurrenceNames: string[];
+  occurrenceCount: number;
+  constraintsCount: number;
+  jointsCount: number;
+  unhealthyConstraintNames: string[];
+  unhealthyJointNames: string[];
+  unconstrainedOccurrences: string[];
+  floatingOccurrences: string[];
+  interferenceCount: number;
+  interferences: InventorInterferenceSummary[];
+  dofReports: InventorOccurrenceDofSummary[];
+  nearMisses: InventorMinimumDistanceSummary[];
+  minimumClearanceCm: number | null;
+  warnings: string[];
+};
+
+type PowerShellRunResult = {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+};
+
+function clipOutput(value: string): string {
+  if (value.length <= OUTPUT_LIMIT) {
+    return value;
+  }
+
+  return `${value.slice(0, OUTPUT_LIMIT)}\n...[output truncated]`;
+}
+
+function resolveUserPath(filePath: string): string {
+  return path.isAbsolute(filePath) ? filePath : path.resolve(process.cwd(), filePath);
+}
+
+function documentTypeValue(documentType: InventorDocumentType): number {
+  switch (documentType) {
+    case "part":
+      return 12290;
+    case "assembly":
+      return 12291;
+    case "drawing":
+      return 12292;
+  }
+}
+
+function extractMarkedJson<T>(stdout: string): T {
+  const line = stdout
+    .split(/\r?\n/)
+    .map((value) => value.trim())
+    .reverse()
+    .find((value) => value.startsWith(JSON_MARKER));
+
+  if (!line) {
+    throw new Error("No pude extraer el resultado estructurado desde PowerShell/Inventor.");
+  }
+
+  return JSON.parse(line.slice(JSON_MARKER.length)) as T;
+}
+
+async function runPowerShell(script: string, timeoutMs = 120000): Promise<PowerShellRunResult> {
+  const tempDir = await mkdtemp(path.join(os.tmpdir(), "mcp-codex-inventor-"));
+  const scriptPath = path.join(tempDir, "script.ps1");
+
+  await writeFile(scriptPath, script, "utf8");
+
+  try {
+    return await new Promise((resolve, reject) => {
+      const child = spawn(
+        POWERSHELL,
+        ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", scriptPath],
+        {
+          stdio: ["ignore", "pipe", "pipe"],
+          windowsHide: true,
+        },
+      );
+
+      let stdout = "";
+      let stderr = "";
+      let timedOut = false;
+
+      const timeout = setTimeout(() => {
+        timedOut = true;
+        child.kill("SIGTERM");
+      }, timeoutMs);
+
+      child.stdout.on("data", (chunk) => {
+        stdout += chunk.toString();
+      });
+
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk.toString();
+      });
+
+      child.on("error", (error) => {
+        clearTimeout(timeout);
+        reject(error);
+      });
+
+      child.on("close", (code) => {
+        clearTimeout(timeout);
+
+        if (timedOut) {
+          reject(new Error("Timeout ejecutando automatizacion de Inventor."));
+          return;
+        }
+
+        resolve({
+          exitCode: code ?? -1,
+          stdout: clipOutput(stdout),
+          stderr: clipOutput(stderr),
+        });
+      });
+    });
+  } finally {
+    await rm(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function runInventorJson<T>(body: string, timeoutMs = 120000): Promise<InventorCommandResult<T>> {
+  const interopPath = INVENTOR_INTEROP_PATH.replace(/\\/g, "\\\\");
+
+  const script = `
+$ErrorActionPreference = 'Stop'
+
+$inventorInteropPath = "${interopPath}"
+if (Test-Path $inventorInteropPath) {
+  Add-Type -Path $inventorInteropPath | Out-Null
+}
+
+function Get-DocumentTypeName([int]$documentType) {
+  switch ($documentType) {
+    12290 { return 'part' }
+    12291 { return 'assembly' }
+    12292 { return 'drawing' }
+    default { return 'unknown' }
+  }
+}
+
+function Get-DocumentSummary($doc) {
+  if ($null -eq $doc) {
+    return $null
+  }
+
+  $fullFileName = if ([string]::IsNullOrWhiteSpace($doc.FullFileName)) { $null } else { [string]$doc.FullFileName }
+  $documentId = [string]$doc.InternalName
+
+  return [ordered]@{
+    documentId = $documentId
+    name = [string]$doc.DisplayName
+    fullFileName = $fullFileName
+    documentType = [int]$doc.DocumentType
+    documentTypeName = Get-DocumentTypeName([int]$doc.DocumentType)
+    dirty = [bool]$doc.Dirty
+    readOnly = [bool]$doc.ReadOnly
+  }
+}
+
+function Connect-Inventor([bool]$startIfMissing = $true, [bool]$visibleIfStarted = $true) {
+  $startedNewSession = $false
+  $connectedToActiveSession = $false
+
+  try {
+    $app = [Runtime.InteropServices.Marshal]::GetActiveObject('Inventor.Application')
+    $connectedToActiveSession = $true
+  } catch {
+    if (-not $startIfMissing) {
+      throw 'Inventor no esta ejecutandose.'
+    }
+
+    $app = New-Object -ComObject Inventor.Application
+    $app.Visible = $visibleIfStarted
+    $startedNewSession = $true
+    Start-Sleep -Milliseconds 400
+  }
+
+  return [ordered]@{
+    app = $app
+    startedNewSession = $startedNewSession
+    connectedToActiveSession = $connectedToActiveSession
+  }
+}
+
+function Get-ActiveDocumentRequired($app) {
+  if ($app.Documents.Count -eq 0) {
+    throw 'No hay un documento activo en Inventor.'
+  }
+
+  return $app.ActiveDocument
+}
+
+function Get-OpenDocumentByPath($app, [string]$filePath) {
+  foreach ($doc in $app.Documents) {
+    if (-not [string]::IsNullOrWhiteSpace($doc.FullFileName)) {
+      if ([string]::Equals([string]$doc.FullFileName, [string]$filePath, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return $doc
+      }
+    }
+  }
+
+  return $null
+}
+
+function Get-OpenDocumentById($app, [string]$documentId) {
+  if ([string]::IsNullOrWhiteSpace($documentId)) {
+    return $null
+  }
+
+  foreach ($doc in $app.Documents) {
+    try {
+      if ([string]::Equals([string]$doc.InternalName, [string]$documentId, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return $doc
+      }
+    } catch {
+    }
+  }
+
+  return $null
+}
+
+function Resolve-UserPath([string]$filePath) {
+  if ([string]::IsNullOrWhiteSpace($filePath)) {
+    return $filePath
+  }
+
+  if ([System.IO.Path]::IsPathRooted($filePath)) {
+    return [System.IO.Path]::GetFullPath($filePath)
+  }
+
+  return [System.IO.Path]::GetFullPath((Join-Path -Path (Get-Location) -ChildPath $filePath))
+}
+
+function Get-PartDocumentRequired($app) {
+  $doc = Get-ActiveDocumentRequired $app
+
+  if ([int]$doc.DocumentType -ne 12290) {
+    throw 'El documento activo debe ser una pieza (.ipt).'
+  }
+
+  return $doc
+}
+
+function Ensure-PartDocumentMillimeters($doc) {
+  if ([int]$doc.DocumentType -eq 12290) {
+    $doc.UnitsOfMeasure.LengthUnits = [Inventor.UnitsTypeEnum]::kMillimeterLengthUnits
+  }
+}
+
+function Get-AssemblyDocumentRequired($app) {
+  $doc = Get-ActiveDocumentRequired $app
+
+  if ([int]$doc.DocumentType -ne 12291) {
+    throw 'El documento activo debe ser un ensamblaje (.iam).'
+  }
+
+  return $doc
+}
+
+function Get-DrawingDocumentRequired($app) {
+  $doc = Get-ActiveDocumentRequired $app
+
+  if ([int]$doc.DocumentType -ne 12292) {
+    throw 'El documento activo debe ser un plano (.idw/.dwg).'
+  }
+
+  return $doc
+}
+
+function Get-LengthFactorToCm([string]$units) {
+  $normalizedUnits = if ([string]::IsNullOrWhiteSpace($units)) { 'mm' } else { $units.ToLowerInvariant() }
+
+  switch ($normalizedUnits) {
+    'mm' { return 0.1 }
+    'cm' { return 1.0 }
+    'm' { return 100.0 }
+    'in' { return 2.54 }
+    'ft' { return 30.48 }
+    default { throw "Unidad no soportada: $units" }
+  }
+}
+
+function Convert-LengthToCm([double]$value, [string]$units) {
+  return [double]$value * (Get-LengthFactorToCm $units)
+}
+
+function Convert-PointToCm($app, $point, [string]$units) {
+  if ($null -eq $point -or $point.Count -lt 3) {
+    throw 'Punto 3D invalido.'
+  }
+
+  return $app.TransientGeometry.CreatePoint(
+    (Convert-LengthToCm ([double]$point[0]) $units),
+    (Convert-LengthToCm ([double]$point[1]) $units),
+    (Convert-LengthToCm ([double]$point[2]) $units)
+  )
+}
+
+function Convert-Point2dToCm($app, $point, [string]$units) {
+  if ($null -eq $point -or $point.Count -lt 2) {
+    throw 'Punto 2D invalido.'
+  }
+
+  return $app.TransientGeometry.CreatePoint2d(
+    (Convert-LengthToCm ([double]$point[0]) $units),
+    (Convert-LengthToCm ([double]$point[1]) $units)
+  )
+}
+
+function Convert-VectorToCm($app, $point, [string]$units) {
+  if ($null -eq $point -or $point.Count -lt 3) {
+    throw 'Vector 3D invalido.'
+  }
+
+  return $app.TransientGeometry.CreateVector(
+    (Convert-LengthToCm ([double]$point[0]) $units),
+    (Convert-LengthToCm ([double]$point[1]) $units),
+    (Convert-LengthToCm ([double]$point[2]) $units)
+  )
+}
+
+function Resolve-WorkPlane($componentDefinition, [string]$plane, [string]$workPlaneName) {
+  if (-not [string]::IsNullOrWhiteSpace($workPlaneName)) {
+    try {
+      return $componentDefinition.WorkPlanes.Item([string]$workPlaneName)
+    } catch {
+      throw "No existe el work plane '$workPlaneName'."
+    }
+  }
+
+  $normalizedPlane = if ([string]::IsNullOrWhiteSpace($plane)) { 'xy' } else { $plane.ToLowerInvariant() }
+
+  switch ($normalizedPlane) {
+    'yz' { return $componentDefinition.WorkPlanes.Item(1) }
+    'xz' { return $componentDefinition.WorkPlanes.Item(2) }
+    'xy' { return $componentDefinition.WorkPlanes.Item(3) }
+    default { throw "Plano no soportado: $plane" }
+  }
+}
+
+function Resolve-WorkAxis($componentDefinition, [string]$axis) {
+  $normalizedAxis = if ([string]::IsNullOrWhiteSpace($axis)) { 'z' } else { $axis.ToLowerInvariant() }
+
+  switch ($normalizedAxis) {
+    'x' { return $componentDefinition.WorkAxes.Item(1) }
+    'y' { return $componentDefinition.WorkAxes.Item(2) }
+    'z' { return $componentDefinition.WorkAxes.Item(3) }
+  }
+
+  try {
+    return $componentDefinition.WorkAxes.Item([string]$axis)
+  } catch {
+    throw "No existe el work axis '$axis'."
+  }
+}
+
+function Resolve-WorkPoint($componentDefinition, [string]$workPointName) {
+  try {
+    return $componentDefinition.WorkPoints.Item([string]$workPointName)
+  } catch {
+    throw "No existe el work point '$workPointName'."
+  }
+}
+
+function Test-IsOriginWorkPlane($componentDefinition, $workPlane) {
+  for ($i = 1; $i -le [Math]::Min(3, [int]$componentDefinition.WorkPlanes.Count); $i++) {
+    if ($componentDefinition.WorkPlanes.Item($i) -eq $workPlane) {
+      return $true
+    }
+  }
+
+  return $false
+}
+
+function Test-IsOriginWorkAxis($componentDefinition, $workAxis) {
+  for ($i = 1; $i -le [Math]::Min(3, [int]$componentDefinition.WorkAxes.Count); $i++) {
+    if ($componentDefinition.WorkAxes.Item($i) -eq $workAxis) {
+      return $true
+    }
+  }
+
+  return $false
+}
+
+function Test-IsOriginWorkPoint($componentDefinition, $workPoint) {
+  if ($componentDefinition.WorkPoints.Count -lt 1) {
+    return $false
+  }
+
+  return ($componentDefinition.WorkPoints.Item(1) -eq $workPoint)
+}
+
+function Resolve-FeatureOperation([string]$operation) {
+  $normalizedOperation = if ([string]::IsNullOrWhiteSpace($operation)) { 'new_body' } else { $operation.ToLowerInvariant() }
+
+  switch ($normalizedOperation) {
+    'join' { return [Inventor.PartFeatureOperationEnum]::kJoinOperation }
+    'cut' { return [Inventor.PartFeatureOperationEnum]::kCutOperation }
+    'intersect' { return [Inventor.PartFeatureOperationEnum]::kIntersectOperation }
+    'new_body' { return [Inventor.PartFeatureOperationEnum]::kNewBodyOperation }
+    default { throw "Operacion de feature no soportada: $operation" }
+  }
+}
+
+function Resolve-CombineOperation([string]$operation) {
+  $normalizedOperation = if ([string]::IsNullOrWhiteSpace($operation)) { 'join' } else { $operation.ToLowerInvariant() }
+
+  switch ($normalizedOperation) {
+    'join' { return [Inventor.PartFeatureOperationEnum]::kJoinOperation }
+    'cut' { return [Inventor.PartFeatureOperationEnum]::kCutOperation }
+    'intersect' { return [Inventor.PartFeatureOperationEnum]::kIntersectOperation }
+    default { throw "Operacion de combine no soportada: $operation" }
+  }
+}
+
+function Resolve-ShellDirection([string]$direction) {
+  $normalizedDirection = if ([string]::IsNullOrWhiteSpace($direction)) { 'inside' } else { $direction.ToLowerInvariant() }
+
+  switch ($normalizedDirection) {
+    'inside' { return [Inventor.ShellDirectionEnum]::kInsideShellDirection }
+    'outside' { return [Inventor.ShellDirectionEnum]::kOutsideShellDirection }
+    'both' { return [Inventor.ShellDirectionEnum]::kBothSidesShellDirection }
+    default { throw "Direccion de vaciado no soportada: $direction" }
+  }
+}
+
+function Resolve-PatternComputeType([string]$computeType) {
+  $normalizedComputeType = if ([string]::IsNullOrWhiteSpace($computeType)) { 'identical' } else { $computeType.ToLowerInvariant() }
+
+  switch ($normalizedComputeType) {
+    'identical' { return [Inventor.PatternComputeTypeEnum]::kIdenticalCompute }
+    'optimized' { return [Inventor.PatternComputeTypeEnum]::kOptimizedCompute }
+    'adjust_to_model' { return [Inventor.PatternComputeTypeEnum]::kAdjustToModelCompute }
+    default { throw "Pattern compute type no soportado: $computeType" }
+  }
+}
+
+function Resolve-ExtentDirection([string]$direction) {
+  $normalizedDirection = if ([string]::IsNullOrWhiteSpace($direction)) { 'positive' } else { $direction.ToLowerInvariant() }
+
+  switch ($normalizedDirection) {
+    'positive' { return [Inventor.PartFeatureExtentDirectionEnum]::kPositiveExtentDirection }
+    'negative' { return [Inventor.PartFeatureExtentDirectionEnum]::kNegativeExtentDirection }
+    'symmetric' { return [Inventor.PartFeatureExtentDirectionEnum]::kSymmetricExtentDirection }
+    default { throw "Direccion de extrusion no soportada: $direction" }
+  }
+}
+
+function Resolve-ViewOrientation([string]$orientation) {
+  $normalizedOrientation = if ([string]::IsNullOrWhiteSpace($orientation)) { 'front' } else { $orientation.ToLowerInvariant() }
+
+  switch ($normalizedOrientation) {
+    'front' { return [Inventor.ViewOrientationTypeEnum]::kFrontViewOrientation }
+    'top' { return [Inventor.ViewOrientationTypeEnum]::kTopViewOrientation }
+    'right' { return [Inventor.ViewOrientationTypeEnum]::kRightViewOrientation }
+    'left' { return [Inventor.ViewOrientationTypeEnum]::kLeftViewOrientation }
+    'iso_top_right' { return [Inventor.ViewOrientationTypeEnum]::kIsoTopRightViewOrientation }
+    'iso_top_left' { return [Inventor.ViewOrientationTypeEnum]::kIsoTopLeftViewOrientation }
+    default { throw "Orientacion de vista no soportada: $orientation" }
+  }
+}
+
+function Resolve-DrawingViewStyle([string]$style) {
+  $normalizedStyle = if ([string]::IsNullOrWhiteSpace($style)) { 'hidden_line_removed' } else { $style.ToLowerInvariant() }
+
+  switch ($normalizedStyle) {
+    'from_base' { return [Inventor.DrawingViewStyleEnum]::kFromBaseDrawingViewStyle }
+    'hidden_line_removed' { return [Inventor.DrawingViewStyleEnum]::kHiddenLineRemovedDrawingViewStyle }
+    'hidden_line' { return [Inventor.DrawingViewStyleEnum]::kHiddenLineDrawingViewStyle }
+    'shaded' { return [Inventor.DrawingViewStyleEnum]::kShadedDrawingViewStyle }
+    'shaded_hidden_line' { return [Inventor.DrawingViewStyleEnum]::kShadedHiddenLineDrawingViewStyle }
+    default { throw "Estilo de vista no soportado: $style" }
+  }
+}
+
+function Get-BodyRequired($componentDefinition, [int]$bodyIndex) {
+  if ($componentDefinition.SurfaceBodies.Count -lt $bodyIndex) {
+    throw "El body index $bodyIndex no existe."
+  }
+
+  return $componentDefinition.SurfaceBodies.Item($bodyIndex)
+}
+
+function Get-BodyFaceRequired($componentDefinition, [int]$bodyIndex, [int]$faceIndex) {
+  $body = Get-BodyRequired $componentDefinition $bodyIndex
+
+  if ($body.Faces.Count -lt $faceIndex) {
+    throw "El body $bodyIndex no tiene la face index $faceIndex."
+  }
+
+  return $body.Faces.Item($faceIndex)
+}
+
+function Get-OccurrenceRequired($assemblyDefinition, [string]$occurrenceName) {
+  foreach ($occurrence in $assemblyDefinition.Occurrences) {
+    if ([string]::Equals([string]$occurrence.Name, [string]$occurrenceName, [System.StringComparison]::OrdinalIgnoreCase)) {
+      return $occurrence
+    }
+  }
+
+  throw "No existe la ocurrencia '$occurrenceName'."
+}
+
+function Get-OccurrenceFaceRequired($assemblyDefinition, [string]$occurrenceName, [int]$bodyIndex, [int]$faceIndex) {
+  $occurrence = Get-OccurrenceRequired $assemblyDefinition $occurrenceName
+
+  if ($occurrence.SurfaceBodies.Count -lt $bodyIndex) {
+    throw "La ocurrencia '$occurrenceName' no tiene el body index $bodyIndex."
+  }
+
+  $body = $occurrence.SurfaceBodies.Item($bodyIndex)
+
+  if ($body.Faces.Count -lt $faceIndex) {
+    throw "La ocurrencia '$occurrenceName' no tiene la face index $faceIndex en el body $bodyIndex."
+  }
+
+  return $body.Faces.Item($faceIndex)
+}
+
+function Get-OccurrenceEdgeRequired($assemblyDefinition, [string]$occurrenceName, [int]$bodyIndex, [int]$edgeIndex) {
+  $occurrence = Get-OccurrenceRequired $assemblyDefinition $occurrenceName
+
+  if ($occurrence.SurfaceBodies.Count -lt $bodyIndex) {
+    throw "La ocurrencia '$occurrenceName' no tiene el body index $bodyIndex."
+  }
+
+  $body = $occurrence.SurfaceBodies.Item($bodyIndex)
+
+  if ($body.Edges.Count -lt $edgeIndex) {
+    throw "La ocurrencia '$occurrenceName' no tiene el edge index $edgeIndex en el body $bodyIndex."
+  }
+
+  return $body.Edges.Item($edgeIndex)
+}
+
+function Get-DrawingViewRequired($sheet, [string]$viewName) {
+  foreach ($view in $sheet.DrawingViews) {
+    if ([string]::Equals([string]$view.Name, [string]$viewName, [System.StringComparison]::OrdinalIgnoreCase)) {
+      return $view
+    }
+  }
+
+  throw "No existe la drawing view '$viewName' en la hoja activa."
+}
+
+function Resolve-PlanarSketch($componentDefinition, [string]$sketchName) {
+  try {
+    return $componentDefinition.Sketches.Item([string]$sketchName)
+  } catch {
+    throw "No existe el sketch '$sketchName'."
+  }
+}
+
+function Resolve-PathSketchEntity($sketch, [int]$pathEntityIndex) {
+  $collections = @(
+    $sketch.SketchLines,
+    $sketch.SketchArcs,
+    $sketch.SketchSplines,
+    $sketch.SketchCircles,
+    $sketch.SketchEllipses
+  )
+  $currentIndex = $pathEntityIndex
+
+  foreach ($collection in $collections) {
+    if ($null -eq $collection) {
+      continue
+    }
+
+    if ($collection.Count -ge $currentIndex) {
+      return $collection.Item($currentIndex)
+    }
+
+    $currentIndex -= [int]$collection.Count
+  }
+
+  throw "No existe la entidad de path index $pathEntityIndex en el sketch '$([string]$sketch.Name)'."
+}
+
+function Get-PathSketchEntityIndex($sketch, $targetEntity) {
+  $collections = @(
+    $sketch.SketchLines,
+    $sketch.SketchArcs,
+    $sketch.SketchSplines,
+    $sketch.SketchCircles,
+    $sketch.SketchEllipses
+  )
+  $currentIndex = 1
+
+  foreach ($collection in $collections) {
+    if ($null -eq $collection) {
+      continue
+    }
+
+    for ($i = 1; $i -le $collection.Count; $i++) {
+      if ($collection.Item($i) -eq $targetEntity) {
+        return $currentIndex
+      }
+
+      $currentIndex++
+    }
+  }
+
+  return $null
+}
+
+function Get-SketchProfileIndex($sketch, $targetProfile) {
+  for ($i = 1; $i -le $sketch.Profiles.Count; $i++) {
+    if ($sketch.Profiles.Item($i) -eq $targetProfile) {
+      return $i
+    }
+  }
+
+  return $null
+}
+
+function Resolve-PartFeatureByName($componentDefinition, [string]$featureName) {
+  $collections = @(
+    $componentDefinition.Features.ExtrudeFeatures,
+    $componentDefinition.Features.RevolveFeatures,
+    $componentDefinition.Features.SweepFeatures,
+    $componentDefinition.Features.LoftFeatures,
+    $componentDefinition.Features.RibFeatures,
+    $componentDefinition.Features.HoleFeatures,
+    $componentDefinition.Features.FaceDraftFeatures,
+    $componentDefinition.Features.ShellFeatures,
+    $componentDefinition.Features.FilletFeatures,
+    $componentDefinition.Features.ChamferFeatures,
+    $componentDefinition.Features.MirrorFeatures,
+    $componentDefinition.Features.CombineFeatures,
+    $componentDefinition.Features.SplitFeatures,
+    $componentDefinition.Features.CoilFeatures,
+    $componentDefinition.Features.RectangularPatternFeatures,
+    $componentDefinition.Features.CircularPatternFeatures
+  )
+
+  foreach ($collection in $collections) {
+    try {
+      return $collection.Item([string]$featureName)
+    } catch {
+    }
+  }
+
+  throw "No existe la feature '$featureName'."
+}
+
+function Resolve-PartFeatureRecordByName($componentDefinition, [string]$featureName) {
+  $collections = @(
+    @{ type = 'extrude'; collection = $componentDefinition.Features.ExtrudeFeatures },
+    @{ type = 'revolve'; collection = $componentDefinition.Features.RevolveFeatures },
+    @{ type = 'sweep'; collection = $componentDefinition.Features.SweepFeatures },
+    @{ type = 'loft'; collection = $componentDefinition.Features.LoftFeatures },
+    @{ type = 'rib'; collection = $componentDefinition.Features.RibFeatures },
+    @{ type = 'hole'; collection = $componentDefinition.Features.HoleFeatures },
+    @{ type = 'draft'; collection = $componentDefinition.Features.FaceDraftFeatures },
+    @{ type = 'shell'; collection = $componentDefinition.Features.ShellFeatures },
+    @{ type = 'fillet'; collection = $componentDefinition.Features.FilletFeatures },
+    @{ type = 'chamfer'; collection = $componentDefinition.Features.ChamferFeatures },
+    @{ type = 'mirror'; collection = $componentDefinition.Features.MirrorFeatures },
+    @{ type = 'combine'; collection = $componentDefinition.Features.CombineFeatures },
+    @{ type = 'split'; collection = $componentDefinition.Features.SplitFeatures },
+    @{ type = 'coil'; collection = $componentDefinition.Features.CoilFeatures },
+    @{ type = 'rectangular_pattern'; collection = $componentDefinition.Features.RectangularPatternFeatures },
+    @{ type = 'circular_pattern'; collection = $componentDefinition.Features.CircularPatternFeatures }
+  )
+
+  foreach ($entry in $collections) {
+    try {
+      $feature = $entry.collection.Item([string]$featureName)
+      return [ordered]@{
+        feature = $feature
+        featureType = [string]$entry.type
+      }
+    } catch {
+    }
+  }
+
+  throw "No existe la feature '$featureName'."
+}
+
+function Resolve-ExtrudeFeatureByName($componentDefinition, [string]$featureName) {
+  try {
+    return $componentDefinition.Features.ExtrudeFeatures.Item([string]$featureName)
+  } catch {
+    throw "No existe la extrusion '$featureName'."
+  }
+}
+
+function Resolve-RevolveFeatureByName($componentDefinition, [string]$featureName) {
+  try {
+    return $componentDefinition.Features.RevolveFeatures.Item([string]$featureName)
+  } catch {
+    throw "No existe la revolucion '$featureName'."
+  }
+}
+
+function Resolve-SweepFeatureByName($componentDefinition, [string]$featureName) {
+  try {
+    return $componentDefinition.Features.SweepFeatures.Item([string]$featureName)
+  } catch {
+    throw "No existe el barrido '$featureName'."
+  }
+}
+
+function Resolve-LoftFeatureByName($componentDefinition, [string]$featureName) {
+  try {
+    return $componentDefinition.Features.LoftFeatures.Item([string]$featureName)
+  } catch {
+    throw "No existe la solevacion '$featureName'."
+  }
+}
+
+function Resolve-ShellFeatureByName($componentDefinition, [string]$featureName) {
+  try {
+    return $componentDefinition.Features.ShellFeatures.Item([string]$featureName)
+  } catch {
+    throw "No existe el shell '$featureName'."
+  }
+}
+
+function Resolve-FaceDraftFeatureByName($componentDefinition, [string]$featureName) {
+  try {
+    return $componentDefinition.Features.FaceDraftFeatures.Item([string]$featureName)
+  } catch {
+    throw "No existe el draft '$featureName'."
+  }
+}
+
+function Resolve-RectangularPatternFeatureByName($componentDefinition, [string]$featureName) {
+  try {
+    return $componentDefinition.Features.RectangularPatternFeatures.Item([string]$featureName)
+  } catch {
+    throw "No existe el patron rectangular '$featureName'."
+  }
+}
+
+function Resolve-CircularPatternFeatureByName($componentDefinition, [string]$featureName) {
+  try {
+    return $componentDefinition.Features.CircularPatternFeatures.Item([string]$featureName)
+  } catch {
+    throw "No existe el patron circular '$featureName'."
+  }
+}
+
+function Resolve-MirrorFeatureByName($componentDefinition, [string]$featureName) {
+  try {
+    return $componentDefinition.Features.MirrorFeatures.Item([string]$featureName)
+  } catch {
+    throw "No existe el mirror '$featureName'."
+  }
+}
+
+function Convert-RibThicknessDirectionLabel($direction) {
+  if ($null -eq $direction) {
+    return 'symmetric'
+  }
+
+  switch ([int]$direction) {
+    ([int][Inventor.PartFeatureExtentDirectionEnum]::kPositiveExtentDirection) { return 'positive' }
+    ([int][Inventor.PartFeatureExtentDirectionEnum]::kNegativeExtentDirection) { return 'negative' }
+    ([int][Inventor.PartFeatureExtentDirectionEnum]::kSymmetricExtentDirection) { return 'symmetric' }
+    default { return [string]$direction }
+  }
+}
+
+function Resolve-RibThicknessDirection([string]$direction) {
+  $normalizedDirection = if ([string]::IsNullOrWhiteSpace($direction)) { 'symmetric' } else { $direction.ToLowerInvariant() }
+
+  switch ($normalizedDirection) {
+    'positive' { return [Inventor.PartFeatureExtentDirectionEnum]::kPositiveExtentDirection }
+    'negative' { return [Inventor.PartFeatureExtentDirectionEnum]::kNegativeExtentDirection }
+    'symmetric' { return [Inventor.PartFeatureExtentDirectionEnum]::kSymmetricExtentDirection }
+    default { throw "Thickness direction no soportado para rib: $direction" }
+  }
+}
+
+function Convert-RibExtentTypeLabel($extentType) {
+  if ($null -eq $extentType) {
+    return 'to_next'
+  }
+
+  switch ([int]$extentType) {
+    93698 { return 'to_next' }
+    93697 { return 'finite' }
+    default { return [string]$extentType }
+  }
+}
+
+function Resolve-RibThicknessPlane([string]$thicknessPlane) {
+  $normalizedPlane = if ([string]::IsNullOrWhiteSpace($thicknessPlane)) { 'sketch' } else { $thicknessPlane.ToLowerInvariant() }
+
+  switch ($normalizedPlane) {
+    'sketch' { return [Inventor.RibThicknessPlaneEnum]::kRibThicknessAtSketchPlane }
+    'root' { return [Inventor.RibThicknessPlaneEnum]::kRibThicknessAtRoot }
+    default { throw "Thickness plane no soportado para rib: $thicknessPlane" }
+  }
+}
+
+function Convert-PropertyValue($value) {
+  if ($null -eq $value) {
+    return $null
+  }
+
+  if (($value -is [bool]) -or ($value -is [int]) -or ($value -is [double]) -or ($value -is [decimal])) {
+    return $value
+  }
+
+  if ($value -is [DateTime]) {
+    return $value.ToString('o')
+  }
+
+  return [string]$value
+}
+
+function Get-PropertySetsSummary($doc) {
+  $propertySets = @()
+
+  for ($i = 1; $i -le $doc.PropertySets.Count; $i++) {
+    $set = $doc.PropertySets.Item($i)
+    $properties = @()
+
+    for ($j = 1; $j -le $set.Count; $j++) {
+      $property = $set.Item($j)
+      $value = Convert-PropertyValue $property.Value
+      $valueType = if ($null -eq $value) { 'null' } else { [string]$value.GetType().Name }
+
+      $properties += [ordered]@{
+        name = [string]$property.Name
+        value = $value
+        valueType = $valueType
+      }
+    }
+
+    $propertySets += [ordered]@{
+      name = [string]$set.DisplayName
+      internalName = [string]$set.InternalName
+      properties = $properties
+    }
+  }
+
+  return $propertySets
+}
+
+function Get-UserParametersSummary($doc) {
+  $parameters = @()
+
+  if (([int]$doc.DocumentType -eq 12290) -or ([int]$doc.DocumentType -eq 12291)) {
+    foreach ($param in $doc.ComponentDefinition.Parameters.UserParameters) {
+      $parameters += [ordered]@{
+        name = [string]$param.Name
+        expression = [string]$param.Expression
+        units = [string]$param.Units
+        value = [double]$param.Value
+        comment = if ($null -eq $param.Comment) { '' } else { [string]$param.Comment }
+      }
+    }
+  }
+
+  return $parameters
+}
+
+function Get-SketchSummary($sketch) {
+  $profilesCount = [int]$sketch.Profiles.Count
+
+  if ($profilesCount -eq 0) {
+    try {
+      $null = $sketch.Profiles.AddForSolid()
+      $profilesCount = 1
+    } catch {
+      $profilesCount = 0
+    }
+  }
+
+  return [ordered]@{
+    name = [string]$sketch.Name
+    planeName = [string]$sketch.PlanarEntity.Name
+    entityCount = [int]$sketch.SketchEntities.Count
+    profilesCount = $profilesCount
+  }
+}
+
+function Get-SketchLineSummary($line, [int]$index) {
+  return [ordered]@{
+    index = $index
+    construction = [bool]$line.Construction
+    startCm = @(
+      [double]$line.StartSketchPoint.Geometry.X,
+      [double]$line.StartSketchPoint.Geometry.Y
+    )
+    endCm = @(
+      [double]$line.EndSketchPoint.Geometry.X,
+      [double]$line.EndSketchPoint.Geometry.Y
+    )
+  }
+}
+
+function Get-SketchCircleSummary($circle, [int]$index) {
+  return [ordered]@{
+    index = $index
+    construction = [bool]$circle.Construction
+    centerCm = @(
+      [double]$circle.CenterSketchPoint.Geometry.X,
+      [double]$circle.CenterSketchPoint.Geometry.Y
+    )
+    radiusCm = [double]$circle.Radius
+  }
+}
+
+function Get-SketchArcSummary($arc, [int]$index) {
+  return [ordered]@{
+    index = $index
+    construction = [bool]$arc.Construction
+    centerCm = @(
+      [double]$arc.CenterSketchPoint.Geometry.X,
+      [double]$arc.CenterSketchPoint.Geometry.Y
+    )
+    startCm = @(
+      [double]$arc.StartSketchPoint.Geometry.X,
+      [double]$arc.StartSketchPoint.Geometry.Y
+    )
+    endCm = @(
+      [double]$arc.EndSketchPoint.Geometry.X,
+      [double]$arc.EndSketchPoint.Geometry.Y
+    )
+    radiusCm = [double]$arc.Radius
+  }
+}
+
+function Get-SketchPointSummary($point, [int]$index) {
+  return [ordered]@{
+    index = $index
+    holeCenter = [bool]$point.HoleCenter
+    pointCm = @(
+      [double]$point.Geometry.X,
+      [double]$point.Geometry.Y
+    )
+  }
+}
+
+function Get-SketchEllipseSummary($ellipse, [int]$index) {
+  return [ordered]@{
+    index = $index
+    construction = [bool]$ellipse.Construction
+    centerCm = @(
+      [double]$ellipse.CenterSketchPoint.Geometry.X,
+      [double]$ellipse.CenterSketchPoint.Geometry.Y
+    )
+    majorAxisVector = @(
+      [double]$ellipse.MajorAxisVector.X,
+      [double]$ellipse.MajorAxisVector.Y
+    )
+    majorRadiusCm = [double]$ellipse.MajorRadius
+    minorRadiusCm = [double]$ellipse.MinorRadius
+  }
+}
+
+function Get-SketchEllipticalArcSummary($ellipticalArc, [int]$index) {
+  return [ordered]@{
+    index = $index
+    construction = [bool]$ellipticalArc.Construction
+    centerCm = @(
+      [double]$ellipticalArc.CenterSketchPoint.Geometry.X,
+      [double]$ellipticalArc.CenterSketchPoint.Geometry.Y
+    )
+    startCm = @(
+      [double]$ellipticalArc.StartSketchPoint.Geometry.X,
+      [double]$ellipticalArc.StartSketchPoint.Geometry.Y
+    )
+    endCm = @(
+      [double]$ellipticalArc.EndSketchPoint.Geometry.X,
+      [double]$ellipticalArc.EndSketchPoint.Geometry.Y
+    )
+    majorAxisVector = @(
+      [double]$ellipticalArc.MajorAxisVector.X,
+      [double]$ellipticalArc.MajorAxisVector.Y
+    )
+    majorRadiusCm = [double]$ellipticalArc.MajorRadius
+    minorRadiusCm = [double]$ellipticalArc.MinorRadius
+    startAngleRadians = [double]$ellipticalArc.StartAngle
+    sweepAngleRadians = [double]$ellipticalArc.SweepAngle
+  }
+}
+
+function Resolve-SplineFitMethodValue($fitMethod) {
+  switch ([int]$fitMethod) {
+    ([int][Inventor.SplineFitMethodEnum]::kSweetSplineFit) { return [int][Inventor.SplineFitMethodEnum]::kSweetSplineFit }
+    ([int][Inventor.SplineFitMethodEnum]::kChordLengthSplineFit) { return [int][Inventor.SplineFitMethodEnum]::kChordLengthSplineFit }
+    ([int][Inventor.SplineFitMethodEnum]::kCentripetalSplineFit) { return [int][Inventor.SplineFitMethodEnum]::kCentripetalSplineFit }
+    default { return [int][Inventor.SplineFitMethodEnum]::kSweetSplineFit }
+  }
+}
+
+function Resolve-SplineFitMethodEnum([string]$fitMethod) {
+  $normalizedFitMethod = if ([string]::IsNullOrWhiteSpace($fitMethod)) { 'sweet' } else { $fitMethod.ToLowerInvariant() }
+
+  switch ($normalizedFitMethod) {
+    'sweet' { return [Inventor.SplineFitMethodEnum]::kSweetSplineFit }
+    'chord_length' { return [Inventor.SplineFitMethodEnum]::kChordLengthSplineFit }
+    'centripetal' { return [Inventor.SplineFitMethodEnum]::kCentripetalSplineFit }
+    default { throw "Fit method no soportado: $fitMethod" }
+  }
+}
+
+function New-Point2dCollection($app, $points, [string]$units) {
+  $collection = $app.TransientObjects.CreateObjectCollection()
+  foreach ($point in $points) {
+    $collection.Add((Convert-Point2dToCm $app $point $units)) | Out-Null
+  }
+  return ,$collection
+}
+
+function Get-SketchSplineSummary($spline, [int]$index) {
+  $fitPoints = @()
+  for ($i = 1; $i -le [int]$spline.FitPointCount; $i++) {
+    $fitPoint = $spline.FitPoint($i)
+    $fitPoints += ,@([double]$fitPoint.Geometry.X, [double]$fitPoint.Geometry.Y)
+  }
+
+  return [ordered]@{
+    index = $index
+    construction = [bool]$spline.Construction
+    closed = [bool]$spline.Closed
+    fitMethod = (Resolve-SplineFitMethodValue $spline.FitMethod)
+    tension = [double]$spline.Tension
+    fitPointsCm = $fitPoints
+  }
+}
+
+function Get-SketchControlPointSplineSummary($spline, [int]$index) {
+  $controlPoints = @()
+  for ($i = 1; $i -le [int]$spline.ControlPointCount; $i++) {
+    $controlPoint = $spline.ControlPoint($i)
+    $controlPoints += ,@([double]$controlPoint.Geometry.X, [double]$controlPoint.Geometry.Y)
+  }
+
+  return [ordered]@{
+    index = $index
+    construction = [bool]$spline.Construction
+    closed = [bool]$spline.IsClosed
+    controlPointsCm = $controlPoints
+  }
+}
+
+function Get-SketchTextBoxSummary($textBox, [int]$index) {
+  return [ordered]@{
+    index = $index
+    text = [string]$textBox.Text
+    formattedText = [string]$textBox.FormattedText
+    fitted = [bool]$textBox.Fitted
+    originCm = @(
+      [double]$textBox.Origin.X,
+      [double]$textBox.Origin.Y
+    )
+    widthCm = [double]$textBox.Width
+    heightCm = [double]$textBox.Height
+    showBoundaries = [bool]$textBox.ShowBoundaries
+  }
+}
+
+function Get-SketchImageSummary($sketchImage, [int]$index) {
+  $imagePath = $null
+  try {
+    if ($null -ne $sketchImage.ReferencedFileDescriptor) {
+      $imagePath = [string]$sketchImage.ReferencedFileDescriptor.FullFileName
+    }
+  } catch {
+    $imagePath = $null
+  }
+
+  return [ordered]@{
+    index = $index
+    name = [string]$sketchImage.Name
+    imagePath = if ([string]::IsNullOrWhiteSpace($imagePath)) { $null } else { $imagePath }
+    positionCm = @(
+      [double]$sketchImage.Position.X,
+      [double]$sketchImage.Position.Y
+    )
+    widthCm = [double]$sketchImage.Width
+    heightCm = [double]$sketchImage.Height
+    visible = [bool]$sketchImage.Visible
+    linkedToFile = [bool]$sketchImage.LinkedToFile
+    transparent = [bool]$sketchImage.Transparent
+  }
+}
+
+function Get-SketchConstraintStatusSummary($sketch) {
+  $statusCode = [int]$sketch.ConstraintStatus
+  $statusName = switch ($statusCode) {
+    51713 { 'fully_constrained' }
+    51714 { 'under_constrained' }
+    51715 { 'over_constrained' }
+    default { 'unknown' }
+  }
+
+  return [ordered]@{
+    code = $statusCode
+    name = $statusName
+  }
+}
+
+function Get-ParameterValueOrDefault($parameter, [double]$defaultValue = 0.0) {
+  try {
+    return [double]$parameter.Value
+  } catch {
+    return $defaultValue
+  }
+}
+
+function Get-ParameterExpressionOrDefault($parameter, [string]$defaultValue = '') {
+  try {
+    return [string]$parameter.Expression
+  } catch {
+    return $defaultValue
+  }
+}
+
+function Get-SketchRectangularPatternSummary($pattern, [int]$index) {
+  $definition = $pattern.Definition
+  return [ordered]@{
+    index = $index
+    elementCount = [int]$pattern.Elements.Count
+    xCount = [int](Get-ParameterValueOrDefault $definition.XCount 0)
+    xSpacingExpression = (Get-ParameterExpressionOrDefault $definition.XSpacing '')
+    yCount = [int](Get-ParameterValueOrDefault $definition.YCount 0)
+    ySpacingExpression = (Get-ParameterExpressionOrDefault $definition.YSpacing '')
+    naturalXDirection = [bool]$definition.NaturalXDirection
+    xDirectionSymmetric = [bool]$definition.XDirectionSymmetric
+    naturalYDirection = [bool]$definition.NaturalYDirection
+    yDirectionSymmetric = [bool]$definition.YDirectionSymmetric
+    associative = [bool]$definition.Associative
+    fitted = [bool]$definition.Fitted
+  }
+}
+
+function Get-SketchCircularPatternSummary($pattern, [int]$index) {
+  $definition = $pattern.Definition
+  return [ordered]@{
+    index = $index
+    elementCount = [int]$pattern.Elements.Count
+    count = [int](Get-ParameterValueOrDefault $definition.Count 0)
+    angleExpression = (Get-ParameterExpressionOrDefault $definition.Angle '')
+    naturalAxisDirection = [bool]$definition.NaturalAxisDirection
+    symmetric = [bool]$definition.Symmetric
+    associative = [bool]$definition.Associative
+    fitted = [bool]$definition.Fitted
+  }
+}
+
+function Add-SketchEntities($app, $sketch, $entities, [string]$units) {
+  foreach ($entity in $entities) {
+    switch ([string]$entity.type) {
+      'point' {
+        $holeCenter = if ($null -eq $entity.holeCenter) { $false } else { [bool]$entity.holeCenter }
+        $null = $sketch.SketchPoints.Add(
+          (Convert-Point2dToCm $app $entity.point $units),
+          $holeCenter
+        )
+      }
+      'line' {
+        $line = $sketch.SketchLines.AddByTwoPoints(
+          (Convert-Point2dToCm $app $entity.start $units),
+          (Convert-Point2dToCm $app $entity.end $units)
+        )
+        if ([bool]$entity.construction) {
+          $line.Construction = $true
+        }
+      }
+      'rectangle' {
+        $segments = $sketch.SketchLines.AddAsTwoPointRectangle(
+          (Convert-Point2dToCm $app $entity.corner1 $units),
+          (Convert-Point2dToCm $app $entity.corner2 $units)
+        )
+        if ([bool]$entity.construction) {
+          foreach ($segment in $segments) {
+            $segment.Construction = $true
+          }
+        }
+      }
+      'two_point_centered_rectangle' {
+        $segments = $sketch.SketchLines.AddAsTwoPointCenteredRectangle(
+          (Convert-Point2dToCm $app $entity.center $units),
+          (Convert-Point2dToCm $app $entity.corner $units)
+        )
+        if ([bool]$entity.construction) {
+          foreach ($segment in $segments) {
+            $segment.Construction = $true
+          }
+        }
+      }
+      'three_point_rectangle' {
+        $segments = $sketch.SketchLines.AddAsThreePointRectangle(
+          (Convert-Point2dToCm $app $entity.basePointOne $units),
+          (Convert-Point2dToCm $app $entity.basePointTwo $units),
+          (Convert-Point2dToCm $app $entity.heightPoint $units)
+        )
+        if ([bool]$entity.construction) {
+          foreach ($segment in $segments) {
+            $segment.Construction = $true
+          }
+        }
+      }
+      'circle' {
+        $circle = $sketch.SketchCircles.AddByCenterRadius(
+          (Convert-Point2dToCm $app $entity.center $units),
+          (Convert-LengthToCm ([double]$entity.radius) $units)
+        )
+        if ([bool]$entity.construction) {
+          $circle.Construction = $true
+        }
+      }
+      'three_point_arc' {
+        $arc = $sketch.SketchArcs.AddByThreePoints(
+          (Convert-Point2dToCm $app $entity.start $units),
+          (Convert-Point2dToCm $app $entity.middle $units),
+          (Convert-Point2dToCm $app $entity.end $units)
+        )
+        if ([bool]$entity.construction) {
+          $arc.Construction = $true
+        }
+      }
+      'center_start_end_arc' {
+        $counterClockwise = if ($null -eq $entity.counterClockwise) { $false } else { [bool]$entity.counterClockwise }
+        $arc = $sketch.SketchArcs.AddByCenterStartEndPoint(
+          (Convert-Point2dToCm $app $entity.center $units),
+          (Convert-Point2dToCm $app $entity.start $units),
+          (Convert-Point2dToCm $app $entity.end $units),
+          $counterClockwise
+        )
+        if ([bool]$entity.construction) {
+          $arc.Construction = $true
+        }
+      }
+      'polygon' {
+        $segments = $sketch.SketchLines.AddAsPolygon(
+          [int]$entity.sides,
+          (Convert-Point2dToCm $app $entity.center $units),
+          (Convert-Point2dToCm $app $entity.vertex $units),
+          $false
+        )
+        if ([bool]$entity.construction) {
+          foreach ($segment in $segments) {
+            $segment.Construction = $true
+          }
+        }
+      }
+      'straight_slot_center_to_center' {
+        $entitiesCreated = $sketch.AddStraightSlotByCenterToCenter(
+          (Convert-Point2dToCm $app $entity.start $units),
+          (Convert-Point2dToCm $app $entity.end $units),
+          (Convert-LengthToCm ([double]$entity.width) $units)
+        )
+        if ([bool]$entity.construction) {
+          foreach ($createdEntity in $entitiesCreated) {
+            try { $createdEntity.Construction = $true } catch {}
+          }
+        }
+      }
+      'straight_slot_overall' {
+        $entitiesCreated = $sketch.AddStraightSlotByOverall(
+          (Convert-Point2dToCm $app $entity.start $units),
+          (Convert-Point2dToCm $app $entity.end $units),
+          (Convert-LengthToCm ([double]$entity.width) $units)
+        )
+        if ([bool]$entity.construction) {
+          foreach ($createdEntity in $entitiesCreated) {
+            try { $createdEntity.Construction = $true } catch {}
+          }
+        }
+      }
+      'straight_slot_slot_center' {
+        $entitiesCreated = $sketch.AddStraightSlotBySlotCenter(
+          (Convert-Point2dToCm $app $entity.center $units),
+          (Convert-Point2dToCm $app $entity.end $units),
+          (Convert-LengthToCm ([double]$entity.width) $units)
+        )
+        if ([bool]$entity.construction) {
+          foreach ($createdEntity in $entitiesCreated) {
+            try { $createdEntity.Construction = $true } catch {}
+          }
+        }
+      }
+      'arc_slot_three_point_arc' {
+        $entitiesCreated = $sketch.AddArcSlotByThreePointArc(
+          (Convert-Point2dToCm $app $entity.start $units),
+          (Convert-Point2dToCm $app $entity.middle $units),
+          (Convert-Point2dToCm $app $entity.end $units),
+          (Convert-LengthToCm ([double]$entity.width) $units)
+        )
+        if ([bool]$entity.construction) {
+          foreach ($createdEntity in $entitiesCreated) {
+            try { $createdEntity.Construction = $true } catch {}
+          }
+        }
+      }
+      'arc_slot_center_point_arc' {
+        $entitiesCreated = $sketch.AddArcSlotByCenterPointArc(
+          (Convert-Point2dToCm $app $entity.center $units),
+          (Convert-Point2dToCm $app $entity.start $units),
+          ([double]$entity.sweepAngleDegrees * [Math]::PI / 180.0),
+          (Convert-LengthToCm ([double]$entity.width) $units)
+        )
+        if ([bool]$entity.construction) {
+          foreach ($createdEntity in $entitiesCreated) {
+            try { $createdEntity.Construction = $true } catch {}
+          }
+        }
+      }
+      'ellipse' {
+        $ellipse = $sketch.SketchEllipses.Add(
+          (Convert-Point2dToCm $app $entity.center $units),
+          $app.TransientGeometry.CreateUnitVector2d(
+            [Math]::Cos(([double]$entity.majorAxisAngleDegrees * [Math]::PI / 180.0)),
+            [Math]::Sin(([double]$entity.majorAxisAngleDegrees * [Math]::PI / 180.0))
+          ),
+          (Convert-LengthToCm ([double]$entity.majorRadius) $units),
+          (Convert-LengthToCm ([double]$entity.minorRadius) $units)
+        )
+        if ([bool]$entity.construction) {
+          $ellipse.Construction = $true
+        }
+      }
+      'elliptical_arc' {
+        $ellipticalArc = $sketch.SketchEllipticalArcs.Add(
+          (Convert-Point2dToCm $app $entity.center $units),
+          $app.TransientGeometry.CreateUnitVector2d(
+            [Math]::Cos(([double]$entity.majorAxisAngleDegrees * [Math]::PI / 180.0)),
+            [Math]::Sin(([double]$entity.majorAxisAngleDegrees * [Math]::PI / 180.0))
+          ),
+          (Convert-LengthToCm ([double]$entity.majorRadius) $units),
+          (Convert-LengthToCm ([double]$entity.minorRadius) $units),
+          ([double]$entity.startAngleDegrees * [Math]::PI / 180.0),
+          ([double]$entity.sweepAngleDegrees * [Math]::PI / 180.0)
+        )
+        if ([bool]$entity.construction) {
+          $ellipticalArc.Construction = $true
+        }
+      }
+      'fit_spline' {
+        $spline = $sketch.SketchSplines.Add(
+          (New-Point2dCollection $app $entity.fitPoints $units),
+          (Resolve-SplineFitMethodEnum ([string]$entity.fitMethod))
+        )
+        if ([bool]$entity.construction) {
+          $spline.Construction = $true
+        }
+        if ($null -ne $entity.closed) {
+          $spline.Closed = [bool]$entity.closed
+        }
+        if ($null -ne $entity.tension) {
+          $spline.Tension = [double]$entity.tension
+        }
+      }
+      'control_point_spline' {
+        $spline = $sketch.SketchControlPointSplines.Add(
+          (New-Point2dCollection $app $entity.controlPoints $units)
+        )
+        if ([bool]$entity.construction) {
+          $spline.Construction = $true
+        }
+      }
+      'text_box_rectangle' {
+        $textBox = $sketch.TextBoxes.AddByRectangle(
+          (Convert-Point2dToCm $app $entity.corner1 $units),
+          (Convert-Point2dToCm $app $entity.corner2 $units),
+          [string]$entity.text,
+          $null
+        )
+        if ($null -ne $entity.formattedText) {
+          $textBox.FormattedText = [string]$entity.formattedText
+        }
+      }
+      'text_box_fitted' {
+        $textBox = $sketch.TextBoxes.AddFitted(
+          (Convert-Point2dToCm $app $entity.origin $units),
+          [string]$entity.text,
+          $null
+        )
+        if ($null -ne $entity.formattedText) {
+          $textBox.FormattedText = [string]$entity.formattedText
+        }
+      }
+      'sketch_image' {
+        $imagePath = Resolve-UserPath ([string]$entity.imagePath)
+        if (-not (Test-Path -LiteralPath $imagePath)) {
+          throw "No existe la imagen: $imagePath"
+        }
+
+        $linked = if ($null -eq $entity.linked) { $true } else { [bool]$entity.linked }
+        $sketchImage = $sketch.SketchImages.Add(
+          $imagePath,
+          (Convert-Point2dToCm $app $entity.position $units),
+          $linked
+        )
+        if ($null -ne $entity.width) {
+          $sketchImage.Width = (Convert-LengthToCm ([double]$entity.width) $units)
+        }
+        if ($null -ne $entity.height) {
+          $sketchImage.Height = (Convert-LengthToCm ([double]$entity.height) $units)
+        }
+        if ($null -ne $entity.visible) {
+          $sketchImage.Visible = [bool]$entity.visible
+        }
+        if ($null -ne $entity.transparent) {
+          $sketchImage.Transparent = [bool]$entity.transparent
+        }
+        if ($null -ne $entity.name) {
+          $sketchImage.Name = [string]$entity.name
+        }
+      }
+      default {
+        throw "Entidad de sketch no soportada: $($entity.type)"
+      }
+    }
+  }
+}
+
+function Convert-SketchConstraintTypeLabel($type) {
+  switch ([int]$type) {
+    ([int][Inventor.ObjectTypeEnum]::kCoincidentConstraintObject) { return 'coincident' }
+    ([int][Inventor.ObjectTypeEnum]::kHorizontalConstraintObject) { return 'horizontal' }
+    ([int][Inventor.ObjectTypeEnum]::kVerticalConstraintObject) { return 'vertical' }
+    ([int][Inventor.ObjectTypeEnum]::kParallelConstraintObject) { return 'parallel' }
+    ([int][Inventor.ObjectTypeEnum]::kPerpendicularConstraintObject) { return 'perpendicular' }
+    ([int][Inventor.ObjectTypeEnum]::kCollinearConstraintObject) { return 'collinear' }
+    ([int][Inventor.ObjectTypeEnum]::kConcentricConstraintObject) { return 'concentric' }
+    ([int][Inventor.ObjectTypeEnum]::kTangentSketchConstraintObject) { return 'tangent' }
+    ([int][Inventor.ObjectTypeEnum]::kEqualLengthConstraintObject) { return 'equal_length' }
+    ([int][Inventor.ObjectTypeEnum]::kEqualRadiusConstraintObject) { return 'equal_radius' }
+    ([int][Inventor.ObjectTypeEnum]::kMidpointConstraintObject) { return 'midpoint' }
+    ([int][Inventor.ObjectTypeEnum]::kSymmetryConstraintObject) { return 'symmetry' }
+    ([int][Inventor.ObjectTypeEnum]::kGroundConstraintObject) { return 'ground' }
+    ([int][Inventor.ObjectTypeEnum]::kHorizontalAlignConstraintObject) { return 'horizontal_align' }
+    ([int][Inventor.ObjectTypeEnum]::kVerticalAlignConstraintObject) { return 'vertical_align' }
+    ([int][Inventor.ObjectTypeEnum]::kMidPointToArcConstraintObject) { return 'midpoint_to_arc' }
+    ([int][Inventor.ObjectTypeEnum]::kSmoothConstraintObject) { return 'smooth' }
+    default { return [string][int]$type }
+  }
+}
+
+function Convert-SketchDimensionTypeLabel($type) {
+  switch ([int]$type) {
+    ([int][Inventor.ObjectTypeEnum]::kTwoPointDistanceDimConstraintObject) { return 'two_point_distance' }
+    ([int][Inventor.ObjectTypeEnum]::kDiameterDimConstraintObject) { return 'circle_diameter' }
+    ([int][Inventor.ObjectTypeEnum]::kRadiusDimConstraintObject) { return 'circle_radius' }
+    ([int][Inventor.ObjectTypeEnum]::kTwoLineAngleDimConstraintObject) { return 'two_line_angle' }
+    ([int][Inventor.ObjectTypeEnum]::kThreePointAngleDimConstraintObject) { return 'three_point_angle' }
+    ([int][Inventor.ObjectTypeEnum]::kOffsetDimConstraintObject) { return 'offset' }
+    ([int][Inventor.ObjectTypeEnum]::kTangentDistanceDimConstraintObject) { return 'tangent_distance' }
+    default { return [string][int]$type }
+  }
+}
+
+function Get-SketchConstraintSummary($constraint, [int]$index) {
+  return [ordered]@{
+    index = $index
+    constraintType = Convert-SketchConstraintTypeLabel $constraint.Type
+  }
+}
+
+function Get-SketchDimensionSummary($dimension, [int]$index) {
+  $parameterName = $null
+  $expression = $null
+  $driven = $false
+
+  try {
+    $parameterName = [string]$dimension.Parameter.Name
+  } catch {
+    $parameterName = $null
+  }
+
+  try {
+    $expression = [string]$dimension.Parameter.Expression
+  } catch {
+    $expression = $null
+  }
+
+  try {
+    $driven = [bool]$dimension.Driven
+  } catch {
+    $driven = $false
+  }
+
+  return [ordered]@{
+    index = $index
+    dimensionType = Convert-SketchDimensionTypeLabel $dimension.Type
+    parameterName = $parameterName
+    expression = $expression
+    driven = $driven
+  }
+}
+
+function Resolve-SketchPointReference($sketch, $pointReference) {
+  $entityType = [string]$pointReference.entityType
+  $entityIndex = [int]$pointReference.entityIndex
+  $pointRole = [string]$pointReference.pointRole
+
+  switch ($entityType) {
+    'line' {
+      if ($entityIndex -lt 1 -or $entityIndex -gt $sketch.SketchLines.Count) {
+        throw "El line index $entityIndex no existe en el sketch '$([string]$sketch.Name)'."
+      }
+
+      $line = $sketch.SketchLines.Item($entityIndex)
+      switch ($pointRole) {
+        'start' { return $line.StartSketchPoint }
+        'end' { return $line.EndSketchPoint }
+        default { throw "pointRole '$pointRole' no es valido para line. Usa start o end." }
+      }
+    }
+    'circle' {
+      if ($entityIndex -lt 1 -or $entityIndex -gt $sketch.SketchCircles.Count) {
+        throw "El circle index $entityIndex no existe en el sketch '$([string]$sketch.Name)'."
+      }
+
+      $circle = $sketch.SketchCircles.Item($entityIndex)
+      switch ($pointRole) {
+        'center' { return $circle.CenterSketchPoint }
+        default { throw "pointRole '$pointRole' no es valido para circle. Usa center." }
+      }
+    }
+    'arc' {
+      if ($entityIndex -lt 1 -or $entityIndex -gt $sketch.SketchArcs.Count) {
+        throw "El arc index $entityIndex no existe en el sketch '$([string]$sketch.Name)'."
+      }
+
+      $arc = $sketch.SketchArcs.Item($entityIndex)
+      switch ($pointRole) {
+        'start' { return $arc.StartSketchPoint }
+        'end' { return $arc.EndSketchPoint }
+        'center' { return $arc.CenterSketchPoint }
+        default { throw "pointRole '$pointRole' no es valido para arc. Usa start, end o center." }
+      }
+    }
+    'point' {
+      if ($entityIndex -lt 1 -or $entityIndex -gt $sketch.SketchPoints.Count) {
+        throw "El point index $entityIndex no existe en el sketch '$([string]$sketch.Name)'."
+      }
+
+      switch ($pointRole) {
+        'point' { return $sketch.SketchPoints.Item($entityIndex) }
+        default { throw "pointRole '$pointRole' no es valido para point. Usa point." }
+      }
+    }
+    default {
+      throw "entityType '$entityType' no soportado en referencias de punto."
+    }
+  }
+}
+
+function Resolve-SketchEntityReference($sketch, $entityReference) {
+  $entityType = [string]$entityReference.entityType
+  $entityIndex = [int]$entityReference.entityIndex
+
+  switch ($entityType) {
+    'line' {
+      if ($entityIndex -lt 1 -or $entityIndex -gt $sketch.SketchLines.Count) {
+        throw "El line index $entityIndex no existe en el sketch '$([string]$sketch.Name)'."
+      }
+
+      return $sketch.SketchLines.Item($entityIndex)
+    }
+    'circle' {
+      if ($entityIndex -lt 1 -or $entityIndex -gt $sketch.SketchCircles.Count) {
+        throw "El circle index $entityIndex no existe en el sketch '$([string]$sketch.Name)'."
+      }
+
+      return $sketch.SketchCircles.Item($entityIndex)
+    }
+    'arc' {
+      if ($entityIndex -lt 1 -or $entityIndex -gt $sketch.SketchArcs.Count) {
+        throw "El arc index $entityIndex no existe en el sketch '$([string]$sketch.Name)'."
+      }
+
+      return $sketch.SketchArcs.Item($entityIndex)
+    }
+    'point' {
+      if ($entityIndex -lt 1 -or $entityIndex -gt $sketch.SketchPoints.Count) {
+        throw "El point index $entityIndex no existe en el sketch '$([string]$sketch.Name)'."
+      }
+
+      return $sketch.SketchPoints.Item($entityIndex)
+    }
+    default {
+      throw "entityType '$entityType' no soportado en referencias de entidad."
+    }
+  }
+}
+
+function New-SketchEntityCollection($app, $sketch, $entityReferences) {
+  $objects = $app.TransientObjects.CreateObjectCollection()
+
+  foreach ($entityReference in $entityReferences) {
+    $objects.Add((Resolve-SketchEntityReference $sketch $entityReference)) | Out-Null
+  }
+
+  return ,$objects
+}
+
+function Get-CollectionCount($collection) {
+  try {
+    return [int]$collection.Count
+  } catch {
+    return 0
+  }
+}
+
+function New-Point2d($app, [double]$x, [double]$y) {
+  return $app.TransientGeometry.CreatePoint2d($x, $y)
+}
+
+function Get-SketchPointKey($sketchPoint) {
+  $unknown = [Runtime.InteropServices.Marshal]::GetIUnknownForObject($sketchPoint)
+
+  try {
+    return [string]$unknown.ToInt64()
+  } finally {
+    [void][Runtime.InteropServices.Marshal]::Release($unknown)
+  }
+}
+
+function Get-RotatedPoint2d($app, $point, [double]$centerX, [double]$centerY, [double]$angleRadians) {
+  $dx = ([double]$point.X - $centerX)
+  $dy = ([double]$point.Y - $centerY)
+  $cosTheta = [Math]::Cos($angleRadians)
+  $sinTheta = [Math]::Sin($angleRadians)
+
+  return (New-Point2d $app ($centerX + ($dx * $cosTheta) - ($dy * $sinTheta)) ($centerY + ($dx * $sinTheta) + ($dy * $cosTheta)))
+}
+
+function Move-SketchPointOnce($app, $sketchPoint, [double]$dxCm, [double]$dyCm, $visitedPointKeys) {
+  $pointKey = Get-SketchPointKey $sketchPoint
+  if ($visitedPointKeys.ContainsKey($pointKey)) {
+    return $false
+  }
+
+  $geometry = $sketchPoint.Geometry
+  $sketchPoint.MoveTo((New-Point2d $app ([double]$geometry.X + $dxCm) ([double]$geometry.Y + $dyCm)))
+  $visitedPointKeys[$pointKey] = $true
+  return $true
+}
+
+function Rotate-SketchPointOnce($app, $sketchPoint, [double]$centerX, [double]$centerY, [double]$angleRadians, $visitedPointKeys) {
+  $pointKey = Get-SketchPointKey $sketchPoint
+  if ($visitedPointKeys.ContainsKey($pointKey)) {
+    return $false
+  }
+
+  $sketchPoint.MoveTo((Get-RotatedPoint2d $app $sketchPoint.Geometry $centerX $centerY $angleRadians))
+  $visitedPointKeys[$pointKey] = $true
+  return $true
+}
+
+function Copy-SketchEntityWithTranslation($app, $sketch, $entityReference, [double]$dxCm, [double]$dyCm) {
+  $entityType = [string]$entityReference.entityType
+  $entity = Resolve-SketchEntityReference $sketch $entityReference
+
+  switch ($entityType) {
+    'line' {
+      $start = $entity.StartSketchPoint.Geometry
+      $end = $entity.EndSketchPoint.Geometry
+      $created = $sketch.SketchLines.AddByTwoPoints(
+        (New-Point2d $app ([double]$start.X + $dxCm) ([double]$start.Y + $dyCm)),
+        (New-Point2d $app ([double]$end.X + $dxCm) ([double]$end.Y + $dyCm))
+      )
+      $created.Construction = [bool]$entity.Construction
+      return $created
+    }
+    'circle' {
+      $center = $entity.CenterSketchPoint.Geometry
+      $created = $sketch.SketchCircles.AddByCenterRadius(
+        (New-Point2d $app ([double]$center.X + $dxCm) ([double]$center.Y + $dyCm)),
+        [double]$entity.Radius
+      )
+      $created.Construction = [bool]$entity.Construction
+      return $created
+    }
+    'arc' {
+      $center = $entity.CenterSketchPoint.Geometry
+      $start = $entity.StartSketchPoint.Geometry
+      $end = $entity.EndSketchPoint.Geometry
+      $counterClockwise = ([double]$entity.SweepAngle -ge 0)
+      $created = $sketch.SketchArcs.AddByCenterStartEndPoint(
+        (New-Point2d $app ([double]$center.X + $dxCm) ([double]$center.Y + $dyCm)),
+        (New-Point2d $app ([double]$start.X + $dxCm) ([double]$start.Y + $dyCm)),
+        (New-Point2d $app ([double]$end.X + $dxCm) ([double]$end.Y + $dyCm)),
+        $counterClockwise
+      )
+      $created.Construction = [bool]$entity.Construction
+      return $created
+    }
+    'point' {
+      $geometry = $entity.Geometry
+      return $sketch.SketchPoints.Add(
+        (New-Point2d $app ([double]$geometry.X + $dxCm) ([double]$geometry.Y + $dyCm)),
+        [bool]$entity.HoleCenter
+      )
+    }
+    default {
+      throw "entityType '$entityType' no soportado para move."
+    }
+  }
+}
+
+function Copy-SketchEntityWithRotation($app, $sketch, $entityReference, [double]$centerX, [double]$centerY, [double]$angleRadians) {
+  $entityType = [string]$entityReference.entityType
+  $entity = Resolve-SketchEntityReference $sketch $entityReference
+
+  switch ($entityType) {
+    'line' {
+      $created = $sketch.SketchLines.AddByTwoPoints(
+        (Get-RotatedPoint2d $app $entity.StartSketchPoint.Geometry $centerX $centerY $angleRadians),
+        (Get-RotatedPoint2d $app $entity.EndSketchPoint.Geometry $centerX $centerY $angleRadians)
+      )
+      $created.Construction = [bool]$entity.Construction
+      return $created
+    }
+    'circle' {
+      $created = $sketch.SketchCircles.AddByCenterRadius(
+        (Get-RotatedPoint2d $app $entity.CenterSketchPoint.Geometry $centerX $centerY $angleRadians),
+        [double]$entity.Radius
+      )
+      $created.Construction = [bool]$entity.Construction
+      return $created
+    }
+    'arc' {
+      $counterClockwise = ([double]$entity.SweepAngle -ge 0)
+      $created = $sketch.SketchArcs.AddByCenterStartEndPoint(
+        (Get-RotatedPoint2d $app $entity.CenterSketchPoint.Geometry $centerX $centerY $angleRadians),
+        (Get-RotatedPoint2d $app $entity.StartSketchPoint.Geometry $centerX $centerY $angleRadians),
+        (Get-RotatedPoint2d $app $entity.EndSketchPoint.Geometry $centerX $centerY $angleRadians),
+        $counterClockwise
+      )
+      $created.Construction = [bool]$entity.Construction
+      return $created
+    }
+    'point' {
+      return $sketch.SketchPoints.Add(
+        (Get-RotatedPoint2d $app $entity.Geometry $centerX $centerY $angleRadians),
+        [bool]$entity.HoleCenter
+      )
+    }
+    default {
+      throw "entityType '$entityType' no soportado para rotate."
+    }
+  }
+}
+
+function Resolve-DimensionOrientation([string]$orientation) {
+  $normalizedOrientation = if ([string]::IsNullOrWhiteSpace($orientation)) { 'aligned' } else { $orientation.ToLowerInvariant() }
+
+  switch ($normalizedOrientation) {
+    'aligned' { return [Inventor.DimensionOrientationEnum]::kAlignedDim }
+    'horizontal' { return [Inventor.DimensionOrientationEnum]::kHorizontalDim }
+    'vertical' { return [Inventor.DimensionOrientationEnum]::kVerticalDim }
+    default { throw "Orientacion de cota no soportada: $orientation" }
+  }
+}
+
+function Get-FaceSummary($face, [int]$index) {
+  $normal = $null
+
+  try {
+    $normal = @(
+      [double]$face.Geometry.Normal.X,
+      [double]$face.Geometry.Normal.Y,
+      [double]$face.Geometry.Normal.Z
+    )
+  } catch {
+    $normal = $null
+  }
+
+  return [ordered]@{
+    index = $index
+    surfaceType = [int]$face.SurfaceType
+    area = [double]$face.Evaluator.Area
+    normal = $normal
+  }
+}
+
+function Convert-FeatureOperationLabel($operation) {
+  if ($null -eq $operation) {
+    return $null
+  }
+
+  switch ([int]$operation) {
+    ([int][Inventor.PartFeatureOperationEnum]::kJoinOperation) { return 'join' }
+    ([int][Inventor.PartFeatureOperationEnum]::kCutOperation) { return 'cut' }
+    ([int][Inventor.PartFeatureOperationEnum]::kIntersectOperation) { return 'intersect' }
+    ([int][Inventor.PartFeatureOperationEnum]::kNewBodyOperation) { return 'new_body' }
+    default { return [string]$operation }
+  }
+}
+
+function Convert-ShellDirectionLabel($direction) {
+  if ($null -eq $direction) {
+    return 'inside'
+  }
+
+  switch ([int]$direction) {
+    ([int][Inventor.ShellDirectionEnum]::kInsideShellDirection) { return 'inside' }
+    ([int][Inventor.ShellDirectionEnum]::kOutsideShellDirection) { return 'outside' }
+    ([int][Inventor.ShellDirectionEnum]::kBothSidesShellDirection) { return 'both' }
+    default { return [string][int]$direction }
+  }
+}
+
+function Convert-PatternComputeTypeLabel($computeType) {
+  if ($null -eq $computeType) {
+    return $null
+  }
+
+  switch ([int]$computeType) {
+    ([int][Inventor.PatternComputeTypeEnum]::kIdenticalCompute) { return 'identical' }
+    ([int][Inventor.PatternComputeTypeEnum]::kOptimizedCompute) { return 'optimized' }
+    ([int][Inventor.PatternComputeTypeEnum]::kAdjustToModelCompute) { return 'adjust_to_model' }
+    default { return [string][int]$computeType }
+  }
+}
+
+function Get-FeatureSurfaceBodyIndex($componentDefinition, $feature) {
+  try {
+    $featureBody = $feature.SurfaceBody
+    if ($null -ne $featureBody) {
+      for ($i = 1; $i -le $componentDefinition.SurfaceBodies.Count; $i++) {
+        if ($componentDefinition.SurfaceBodies.Item($i) -eq $featureBody) {
+          return $i
+        }
+      }
+    }
+  } catch {
+  }
+
+  return 1
+}
+
+function Get-SurfaceBodySummary($body, [int]$index) {
+  $volume = $null
+
+  try {
+    $volume = [double]$body.MassProperties.Volume
+  } catch {
+    $volume = $null
+  }
+
+  return [ordered]@{
+    index = $index
+    faceCount = [int]$body.Faces.Count
+    edgeCount = [int]$body.Edges.Count
+    vertexCount = [int]$body.Vertices.Count
+    volumeCm3 = $volume
+  }
+}
+
+function Get-SurfaceBodyValidationSummary($body, [int]$index) {
+  $summary = Get-SurfaceBodySummary $body $index
+  $rangeBox = $null
+  $preciseRangeBox = $null
+  $orientedMinimumRangeBox = $null
+
+  try {
+    $rangeBox = Get-BoxSummary $body.RangeBox
+  } catch {
+    $rangeBox = $null
+  }
+
+  try {
+    $preciseRangeBox = Get-BoxSummary $body.PreciseRangeBox
+  } catch {
+    $preciseRangeBox = $null
+  }
+
+  try {
+    $orientedMinimumRangeBox = Get-OrientedBoxSummary $body.OrientedMinimumRangeBox
+  } catch {
+    $orientedMinimumRangeBox = $null
+  }
+
+  return [ordered]@{
+    index = [int]$summary.index
+    faceCount = [int]$summary.faceCount
+    edgeCount = [int]$summary.edgeCount
+    vertexCount = [int]$summary.vertexCount
+    volumeCm3 = $summary.volumeCm3
+    rangeBox = $rangeBox
+    preciseRangeBox = $preciseRangeBox
+    orientedMinimumRangeBox = $orientedMinimumRangeBox
+  }
+}
+
+function Get-PartFeatureListEntry($feature, [string]$featureType) {
+  $operation = $null
+  $bodyCount = $null
+
+  try {
+    $operation = Convert-FeatureOperationLabel $feature.Operation
+  } catch {
+    $operation = $null
+  }
+
+  try {
+    $bodyCount = [int]$feature.SurfaceBodies.Count
+  } catch {
+    try {
+      if ($null -ne $feature.SurfaceBody) {
+        $bodyCount = 1
+      }
+    } catch {
+      $bodyCount = $null
+    }
+  }
+
+  return [ordered]@{
+    name = [string]$feature.Name
+    featureType = $featureType
+    suppressed = [bool]$feature.Suppressed
+    operation = $operation
+    bodyCount = $bodyCount
+  }
+}
+
+function Get-Point3Summary($point) {
+  if ($null -eq $point) {
+    return $null
+  }
+
+  return @(
+    [double]$point.X,
+    [double]$point.Y,
+    [double]$point.Z
+  )
+}
+
+function Get-Vector3Summary($vector) {
+  if ($null -eq $vector) {
+    return $null
+  }
+
+  return @(
+    [double]$vector.X,
+    [double]$vector.Y,
+    [double]$vector.Z
+  )
+}
+
+function Get-VectorEnumeratorSummary($vectors) {
+  $items = @()
+
+  if ($null -eq $vectors) {
+    return $items
+  }
+
+  for ($i = 1; $i -le [int]$vectors.Count; $i++) {
+    $items += Get-Vector3Summary $vectors.Item($i)
+  }
+
+  return $items
+}
+
+function Get-BoxSummary($box) {
+  if ($null -eq $box) {
+    return $null
+  }
+
+  return [ordered]@{
+    minPointCm = Get-Point3Summary $box.MinPoint
+    maxPointCm = Get-Point3Summary $box.MaxPoint
+  }
+}
+
+function Get-OrientedBoxSummary($box) {
+  if ($null -eq $box) {
+    return $null
+  }
+
+  return [ordered]@{
+    cornerPointCm = Get-Point3Summary $box.CornerPoint
+    directionOneCm = Get-Vector3Summary $box.DirectionOne
+    directionTwoCm = Get-Vector3Summary $box.DirectionTwo
+    directionThreeCm = Get-Vector3Summary $box.DirectionThree
+    lengthOneCm = [double]$box.DirectionOne.Length
+    lengthTwoCm = [double]$box.DirectionTwo.Length
+    lengthThreeCm = [double]$box.DirectionThree.Length
+  }
+}
+
+function Get-MatrixSummary($matrix) {
+  if ($null -eq $matrix) {
+    return @()
+  }
+
+  $cells = New-Object 'double[]' 16
+  $matrix.GetMatrixData([ref]$cells)
+  return @($cells | ForEach-Object { [double]$_ })
+}
+
+function Convert-ObjectTypeName($type) {
+  try {
+    return [System.Enum]::GetName([Inventor.ObjectTypeEnum], [int]$type)
+  } catch {
+    return $null
+  }
+}
+
+function Convert-CurveTypeName($type) {
+  try {
+    return [System.Enum]::GetName([Inventor.CurveTypeEnum], [int]$type)
+  } catch {
+    return $null
+  }
+}
+
+function Convert-HealthStatusName($status) {
+  try {
+    return [System.Enum]::GetName([Inventor.HealthStatusEnum], [int]$status)
+  } catch {
+    return $null
+  }
+}
+
+function Convert-AssemblyConstraintTypeLabel($type) {
+  switch ([int]$type) {
+    ([int][Inventor.ObjectTypeEnum]::kMateConstraintObject) { return 'mate' }
+    ([int][Inventor.ObjectTypeEnum]::kFlushConstraintObject) { return 'flush' }
+    ([int][Inventor.ObjectTypeEnum]::kAngleConstraintObject) { return 'angle' }
+    ([int][Inventor.ObjectTypeEnum]::kInsertConstraintObject) { return 'insert' }
+    ([int][Inventor.ObjectTypeEnum]::kTangentConstraintObject) { return 'tangent' }
+    ([int][Inventor.ObjectTypeEnum]::kTransitionalConstraintObject) { return 'transitional' }
+    ([int][Inventor.ObjectTypeEnum]::kRotateRotateConstraintObject) { return 'rotate_rotate' }
+    ([int][Inventor.ObjectTypeEnum]::kRotateTranslateConstraintObject) { return 'rotate_translate' }
+    ([int][Inventor.ObjectTypeEnum]::kCustomConstraintObject) { return 'custom' }
+    ([int][Inventor.ObjectTypeEnum]::kSymmetryConstraintObject) { return 'symmetry' }
+    default { return Convert-ObjectTypeName $type }
+  }
+}
+
+function Convert-AssemblyJointTypeName($jointType) {
+  try {
+    return [System.Enum]::GetName([Inventor.AssemblyJointTypeEnum], [int]$jointType)
+  } catch {
+    return $null
+  }
+}
+
+function Test-IsHealthyRelationship([int]$healthStatusCode) {
+  return ($healthStatusCode -eq [int][Inventor.HealthStatusEnum]::kUpToDateHealth)
+}
+
+function Get-AssemblyConstraintSummary($constraint) {
+  $occurrenceOne = $null
+  $occurrenceTwo = $null
+
+  try {
+    $occurrenceOne = [string]$constraint.OccurrenceOne.Name
+  } catch {
+    $occurrenceOne = $null
+  }
+
+  try {
+    $occurrenceTwo = [string]$constraint.OccurrenceTwo.Name
+  } catch {
+    $occurrenceTwo = $null
+  }
+
+  return [ordered]@{
+    name = [string]$constraint.Name
+    objectTypeCode = [int]$constraint.Type
+    objectTypeName = Convert-ObjectTypeName $constraint.Type
+    constraintType = Convert-AssemblyConstraintTypeLabel $constraint.Type
+    occurrenceOne = $occurrenceOne
+    occurrenceTwo = $occurrenceTwo
+    suppressed = [bool]$constraint.Suppressed
+    visible = [bool]$constraint.Visible
+    healthStatusCode = [int]$constraint.HealthStatus
+    healthStatusName = Convert-HealthStatusName $constraint.HealthStatus
+  }
+}
+
+function Get-AssemblyJointSummary($joint) {
+  $occurrenceOne = $null
+  $occurrenceTwo = $null
+
+  try {
+    $occurrenceOne = [string]$joint.OccurrenceOne.Name
+  } catch {
+    $occurrenceOne = $null
+  }
+
+  try {
+    $occurrenceTwo = [string]$joint.OccurrenceTwo.Name
+  } catch {
+    $occurrenceTwo = $null
+  }
+
+  return [ordered]@{
+    name = [string]$joint.Name
+    jointTypeCode = [int]$joint.Definition.JointType
+    jointTypeName = Convert-AssemblyJointTypeName $joint.Definition.JointType
+    occurrenceOne = $occurrenceOne
+    occurrenceTwo = $occurrenceTwo
+    suppressed = [bool]$joint.Suppressed
+    visible = [bool]$joint.Visible
+    locked = [bool]$joint.Locked
+    healthStatusCode = [int]$joint.HealthStatus
+    healthStatusName = Convert-HealthStatusName $joint.HealthStatus
+  }
+}
+
+function Get-OccurrenceDofSummary($occurrence) {
+  $translationDegreesCount = 0
+  $rotationDegreesCount = 0
+  $translationVectors = $null
+  $rotationVectors = $null
+  $dofCenter = $null
+  $available = $true
+  $error = $null
+
+  try {
+    $occurrence.GetDegreesOfFreedom(
+      [ref]$translationDegreesCount,
+      [ref]$translationVectors,
+      [ref]$rotationDegreesCount,
+      [ref]$rotationVectors,
+      [ref]$dofCenter
+    )
+  } catch {
+    $available = $false
+    $error = $_.Exception.Message
+  }
+
+  return [ordered]@{
+    name = [string]$occurrence.Name
+    grounded = [bool]$occurrence.Grounded
+    suppressed = [bool]$occurrence.Suppressed
+    available = $available
+    translationDegreesCount = [int]$translationDegreesCount
+    rotationDegreesCount = [int]$rotationDegreesCount
+    translationVectorsCm = Get-VectorEnumeratorSummary $translationVectors
+    rotationVectorsCm = Get-VectorEnumeratorSummary $rotationVectors
+    dofCenterCm = Get-Point3Summary $dofCenter
+    hasAnyDegreesOfFreedom = (([int]$translationDegreesCount + [int]$rotationDegreesCount) -gt 0)
+    error = $error
+  }
+}
+
+function Get-OccurrencePairKey([string]$occurrenceOne, [string]$occurrenceTwo) {
+  if ([string]::Compare($occurrenceOne, $occurrenceTwo, $true) -le 0) {
+    return "$occurrenceOne|$occurrenceTwo"
+  }
+
+  return "$occurrenceTwo|$occurrenceOne"
+}
+
+function Get-InterferenceSummaries($app, $componentDefinition, $selectedOccurrences) {
+  $interferences = @()
+
+  for ($i = 0; $i -lt $selectedOccurrences.Count; $i++) {
+    for ($j = $i + 1; $j -lt $selectedOccurrences.Count; $j++) {
+      $occurrenceOne = $selectedOccurrences[$i]
+      $occurrenceTwo = $selectedOccurrences[$j]
+      $set = $app.TransientObjects.CreateObjectCollection()
+      $set.Add($occurrenceOne) | Out-Null
+      $pairResults = $componentDefinition.AnalyzeInterference($set, $occurrenceTwo)
+
+      foreach ($pairResult in $pairResults) {
+        $bodySummary = $null
+
+        try {
+          if ($null -ne $pairResult.InterferenceBody) {
+            $bodySummary = Get-SurfaceBodySummary $pairResult.InterferenceBody 1
+          }
+        } catch {
+          $bodySummary = $null
+        }
+
+        $interferences += [ordered]@{
+          occurrenceOne = [string]$pairResult.OccurrenceOne.Name
+          occurrenceTwo = [string]$pairResult.OccurrenceTwo.Name
+          volumeCm3 = [double]$pairResult.Volume
+          centroidCm = Get-Point3Summary $pairResult.Centroid
+          interferenceBody = $bodySummary
+        }
+      }
+    }
+  }
+
+  return $interferences
+}
+
+function Get-CameraState($app, $camera) {
+  return [ordered]@{
+    eye = $app.TransientGeometry.CreatePoint(
+      [double]$camera.Eye.X,
+      [double]$camera.Eye.Y,
+      [double]$camera.Eye.Z
+    )
+    target = $app.TransientGeometry.CreatePoint(
+      [double]$camera.Target.X,
+      [double]$camera.Target.Y,
+      [double]$camera.Target.Z
+    )
+    upVector = $app.TransientGeometry.CreateVector(
+      [double]$camera.UpVector.X,
+      [double]$camera.UpVector.Y,
+      [double]$camera.UpVector.Z
+    ).AsUnitVector()
+    perspective = [bool]$camera.Perspective
+  }
+}
+
+function Restore-CameraState($camera, $state) {
+  if ($null -eq $state) {
+    return
+  }
+
+  $camera.Eye = $state.eye
+  $camera.Target = $state.target
+  $camera.UpVector = $state.upVector
+  $camera.Perspective = [bool]$state.perspective
+  $camera.ApplyWithoutTransition()
+}
+
+
+function Get-OccurrenceSummary($occurrence) {
+  $fullFileName = $null
+  $rangeBox = $null
+  $preciseRangeBox = $null
+  $orientedMinimumRangeBox = $null
+
+  try {
+    if (-not [string]::IsNullOrWhiteSpace($occurrence.Definition.Document.FullFileName)) {
+      $fullFileName = [string]$occurrence.Definition.Document.FullFileName
+    }
+  } catch {
+    $fullFileName = $null
+  }
+
+  try {
+    $rangeBox = Get-BoxSummary $occurrence.RangeBox
+  } catch {
+    $rangeBox = $null
+  }
+
+  try {
+    $preciseRangeBox = Get-BoxSummary $occurrence.PreciseRangeBox
+  } catch {
+    $preciseRangeBox = $null
+  }
+
+  try {
+    $orientedMinimumRangeBox = Get-OrientedBoxSummary $occurrence.OrientedMinimumRangeBox
+  } catch {
+    $orientedMinimumRangeBox = $null
+  }
+
+  return [ordered]@{
+    name = [string]$occurrence.Name
+    fullFileName = $fullFileName
+    documentType = [int]$occurrence.DefinitionDocumentType
+    documentTypeName = Get-DocumentTypeName([int]$occurrence.DefinitionDocumentType)
+    grounded = [bool]$occurrence.Grounded
+    suppressed = [bool]$occurrence.Suppressed
+    visible = [bool]$occurrence.Visible
+    translationCm = @(
+      [double]$occurrence.Transformation.Translation.X,
+      [double]$occurrence.Transformation.Translation.Y,
+      [double]$occurrence.Transformation.Translation.Z
+    )
+    transformation = Get-MatrixSummary $occurrence.Transformation
+    rangeBox = $rangeBox
+    preciseRangeBox = $preciseRangeBox
+    orientedMinimumRangeBox = $orientedMinimumRangeBox
+  }
+}
+
+function Resolve-CaptureViewOrientation([string]$viewName) {
+  switch ($viewName) {
+    'front' { return [Inventor.ViewOrientationTypeEnum]::kFrontViewOrientation }
+    'back' { return [Inventor.ViewOrientationTypeEnum]::kBackViewOrientation }
+    'left' { return [Inventor.ViewOrientationTypeEnum]::kLeftViewOrientation }
+    'right' { return [Inventor.ViewOrientationTypeEnum]::kRightViewOrientation }
+    'top' { return [Inventor.ViewOrientationTypeEnum]::kTopViewOrientation }
+    'bottom' { return [Inventor.ViewOrientationTypeEnum]::kBottomViewOrientation }
+    'iso_top_right' { return [Inventor.ViewOrientationTypeEnum]::kIsoTopRightViewOrientation }
+    'iso_top_left' { return [Inventor.ViewOrientationTypeEnum]::kIsoTopLeftViewOrientation }
+    default { throw "Vista no soportada: $viewName" }
+  }
+}
+
+function Resolve-SectionViewType([string]$sectionType) {
+  $normalizedSectionType = if ([string]::IsNullOrWhiteSpace($sectionType)) { 'half' } else { $sectionType.ToLowerInvariant() }
+
+  switch ($normalizedSectionType) {
+    'half' { return [Inventor.SectionViewTypeEnum]::kHalfSectionViewType }
+    'quarter' { return [Inventor.SectionViewTypeEnum]::kQuarterSectionViewType }
+    'three_quarter' { return [Inventor.SectionViewTypeEnum]::kThreeQuarterSectionViewType }
+    default { throw "Section view type no soportado: $sectionType" }
+  }
+}
+
+function Resolve-TranslatorAddIn($app, [string]$format) {
+  $normalizedFormat = if ([string]::IsNullOrWhiteSpace($format)) { '' } else { $format.ToLowerInvariant() }
+
+  switch ($normalizedFormat) {
+    'step' { return $app.ApplicationAddIns.ItemById('${STEP_TRANSLATOR_ADDIN}') }
+    'stl' { return $app.ApplicationAddIns.ItemById('${STL_TRANSLATOR_ADDIN}') }
+    'pdf' { return $app.ApplicationAddIns.ItemById('${PDF_TRANSLATOR_ADDIN}') }
+    default { throw "Formato de exportacion no soportado: $format" }
+  }
+}
+
+function Assert-FormatCompatible($doc, [string]$format) {
+  $normalizedFormat = if ([string]::IsNullOrWhiteSpace($format)) { '' } else { $format.ToLowerInvariant() }
+
+  switch ($normalizedFormat) {
+    'step' {
+      if (([int]$doc.DocumentType -ne 12290) -and ([int]$doc.DocumentType -ne 12291)) {
+        throw 'STEP solo se soporta por ahora para piezas y ensamblajes.'
+      }
+    }
+    'stl' {
+      if ([int]$doc.DocumentType -ne 12290) {
+        throw 'STL solo se soporta por ahora para piezas.'
+      }
+    }
+    'pdf' {
+      if ([int]$doc.DocumentType -ne 12292) {
+        throw 'PDF solo se soporta por ahora para drawings.'
+      }
+    }
+    default {
+      throw "Formato de exportacion no soportado: $format"
+    }
+  }
+}
+
+${body}
+`.trim();
+
+  const command = await runPowerShell(script, timeoutMs);
+
+  if (command.exitCode !== 0) {
+    throw new Error(command.stderr || command.stdout || "Inventor devolvio un error.");
+  }
+
+  return {
+    stdout: command.stdout,
+    stderr: command.stderr,
+    result: extractMarkedJson<T>(command.stdout),
+  };
+}
+
+export async function getInventorStatus(): Promise<InventorCommandResult<InventorStatus>> {
+  return runInventorJson<InventorStatus>(`
+$connection = Connect-Inventor $true $true
+$app = $connection.app
+$activeDocument = if ($app.Documents.Count -gt 0) { Get-DocumentSummary $app.ActiveDocument } else { $null }
+
+$result = [ordered]@{
+  version = [string]$app.SoftwareVersion.DisplayVersion
+  visible = [bool]$app.Visible
+  startedNewSession = [bool]$connection.startedNewSession
+  connectedToActiveSession = [bool]$connection.connectedToActiveSession
+  documentsCount = [int]$app.Documents.Count
+  activeDocument = $activeDocument
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`);
+}
+
+export async function getInventorActiveDocument(): Promise<
+  InventorCommandResult<{ document: InventorDocumentSummary }>
+> {
+  return runInventorJson<{ document: InventorDocumentSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-ActiveDocumentRequired $app
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`);
+}
+
+export async function listInventorDocuments(): Promise<InventorCommandResult<{ documents: InventorDocumentSummary[] }>> {
+  return runInventorJson<{ documents: InventorDocumentSummary[] }>(`
+$connection = Connect-Inventor $true $true
+$app = $connection.app
+
+$documents = @()
+foreach ($doc in $app.Documents) {
+  $documents += Get-DocumentSummary $doc
+}
+
+$result = [ordered]@{
+  documents = $documents
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`);
+}
+
+export async function openInventorDocument(
+  filePath: string,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary }>> {
+  const resolvedPath = resolveUserPath(filePath).replace(/\\/g, "\\\\");
+
+  return runInventorJson<{ document: InventorDocumentSummary }>(`
+$connection = Connect-Inventor $true $true
+$app = $connection.app
+$targetPath = "${resolvedPath}"
+
+if (-not (Test-Path -LiteralPath $targetPath)) {
+  throw "No existe el archivo: $targetPath"
+}
+
+$doc = Get-OpenDocumentByPath $app $targetPath
+if ($null -eq $doc) {
+  $doc = $app.Documents.Open($targetPath, $true)
+}
+$doc.Activate()
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`);
+}
+
+export async function ensureInventorDocument(
+  input: InventorEnsureDocumentInput,
+): Promise<InventorCommandResult<InventorEnsureDocumentSummary>> {
+  const resolvedPath = input.filePath ? resolveUserPath(input.filePath).replace(/\\/g, "\\\\") : null;
+  const payload = JSON.stringify({
+    documentType: input.documentType,
+    filePath: resolvedPath,
+    forceNew: input.forceNew ?? false,
+  });
+  const typeValue = documentTypeValue(input.documentType);
+
+  return runInventorJson<InventorEnsureDocumentSummary>(`
+$connection = Connect-Inventor $true $true
+$app = $connection.app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$targetPath = if ([string]::IsNullOrWhiteSpace($payload.filePath)) { $null } else { [string]$payload.filePath }
+$forceNew = if ($null -eq $payload.forceNew) { $false } else { [bool]$payload.forceNew }
+$doc = $null
+$action = $null
+
+if ($null -ne $targetPath) {
+  if (-not (Test-Path -LiteralPath $targetPath)) {
+    throw "No existe el archivo: $targetPath"
+  }
+
+  $doc = Get-OpenDocumentByPath $app $targetPath
+  if ($null -eq $doc) {
+    $doc = $app.Documents.Open($targetPath, $true)
+  }
+
+  if ([int]$doc.DocumentType -ne ${typeValue}) {
+    throw "El archivo '$targetPath' no es de tipo ${input.documentType}."
+  }
+
+  $action = 'opened_existing'
+}
+
+if (($null -eq $doc) -and (-not $forceNew) -and ($app.Documents.Count -gt 0)) {
+  $activeDocument = $app.ActiveDocument
+  if (($null -ne $activeDocument) -and ([int]$activeDocument.DocumentType -eq ${typeValue})) {
+    $doc = $activeDocument
+    $action = 'reused_active'
+  }
+}
+
+if ($null -eq $doc) {
+  $doc = $app.Documents.Add(${typeValue})
+  $action = 'created_new'
+}
+
+Ensure-PartDocumentMillimeters $doc
+$doc.Activate()
+$summary = Get-DocumentSummary $doc
+
+$result = [ordered]@{
+  document = $summary
+  createdDocument = $summary
+  visible = [bool]$app.Visible
+  action = $action
+  requestedPath = $targetPath
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`);
+}
+
+export async function createInventorDocument(
+  documentType: InventorDocumentType,
+) : Promise<InventorCommandResult<InventorEnsureDocumentSummary>> {
+  return ensureInventorDocument({
+    documentType,
+    forceNew: false,
+  });
+}
+
+export async function listInventorUserParameters(): Promise<
+  InventorCommandResult<{ document: InventorDocumentSummary; parameters: InventorUserParameter[] }>
+> {
+  return runInventorJson<{ document: InventorDocumentSummary; parameters: InventorUserParameter[] }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-ActiveDocumentRequired $app
+
+if (([int]$doc.DocumentType -ne 12290) -and ([int]$doc.DocumentType -ne 12291)) {
+  throw 'Los parametros de usuario solo se soportan por ahora en documentos de pieza o ensamblaje.'
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  parameters = Get-UserParametersSummary $doc
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`);
+}
+
+export async function upsertInventorUserParameters(
+  updates: InventorParameterUpdate[],
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; updatedParameters: InventorUserParameter[] }>> {
+  const payload = JSON.stringify(updates);
+
+  return runInventorJson<{ document: InventorDocumentSummary; updatedParameters: InventorUserParameter[] }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-ActiveDocumentRequired $app
+
+if (([int]$doc.DocumentType -ne 12290) -and ([int]$doc.DocumentType -ne 12291)) {
+  throw 'Los parametros de usuario solo se soportan por ahora en documentos de pieza o ensamblaje.'
+}
+
+$updates = ConvertFrom-Json @'
+${payload}
+'@
+
+$userParameters = $doc.ComponentDefinition.Parameters.UserParameters
+$updatedParameters = @()
+
+foreach ($update in $updates) {
+  $existing = $null
+
+  try {
+    $existing = $userParameters.Item([string]$update.name)
+  } catch {
+    $existing = $null
+  }
+
+  if ($null -eq $existing) {
+    $units = if ([string]::IsNullOrWhiteSpace($update.units)) { 'mm' } else { [string]$update.units }
+    $existing = $userParameters.AddByExpression([string]$update.name, [string]$update.expression, $units)
+  } else {
+    $existing.Expression = [string]$update.expression
+  }
+
+  if ($null -ne $update.comment) {
+    $existing.Comment = [string]$update.comment
+  }
+
+  $updatedParameters += [ordered]@{
+    name = [string]$existing.Name
+    expression = [string]$existing.Expression
+    units = [string]$existing.Units
+    value = [double]$existing.Value
+    comment = if ($null -eq $existing.Comment) { '' } else { [string]$existing.Comment }
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  updatedParameters = $updatedParameters
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`);
+}
+
+export async function listInventorPropertySets(): Promise<
+  InventorCommandResult<{ document: InventorDocumentSummary; propertySets: InventorPropertySetSummary[] }>
+> {
+  return runInventorJson<{ document: InventorDocumentSummary; propertySets: InventorPropertySetSummary[] }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-ActiveDocumentRequired $app
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  propertySets = Get-PropertySetsSummary $doc
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`);
+}
+
+export async function upsertInventorCustomProperties(
+  properties: InventorCustomPropertyUpdate[],
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; updatedProperties: InventorPropertyEntry[] }>> {
+  const payload = JSON.stringify(properties);
+
+  return runInventorJson<{ document: InventorDocumentSummary; updatedProperties: InventorPropertyEntry[] }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-ActiveDocumentRequired $app
+$updates = ConvertFrom-Json @'
+${payload}
+'@
+$propertySet = $doc.PropertySets.Item('${USER_DEFINED_PROPERTY_SET}')
+$updatedProperties = @()
+
+foreach ($update in $updates) {
+  $property = $null
+
+  try {
+    $property = $propertySet.Item([string]$update.name)
+    $property.Value = $update.value
+  } catch {
+    $property = $propertySet.Add($update.value, [string]$update.name)
+  }
+
+  $value = Convert-PropertyValue $property.Value
+  $updatedProperties += [ordered]@{
+    name = [string]$property.Name
+    value = $value
+    valueType = if ($null -eq $value) { 'null' } else { [string]$value.GetType().Name }
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  updatedProperties = $updatedProperties
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`);
+}
+
+export async function createInventorPlanarSketch(
+  input: InventorPlanarSketchInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; sketch: InventorSketchSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; sketch: InventorSketchSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$plane = Resolve-WorkPlane $componentDefinition $payload.plane $payload.workPlaneName
+$sketch = $componentDefinition.Sketches.Add($plane)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.sketchName)) {
+  $sketch.Name = [string]$payload.sketchName
+}
+
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+Add-SketchEntities $app $sketch $payload.entities $units
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function listInventorSketches(): Promise<
+  InventorCommandResult<{ document: InventorDocumentSummary; sketches: InventorSketchSummary[] }>
+> {
+  return runInventorJson<{ document: InventorDocumentSummary; sketches: InventorSketchSummary[] }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$componentDefinition = $doc.ComponentDefinition
+$sketches = @()
+
+foreach ($sketch in $componentDefinition.Sketches) {
+  $sketches += Get-SketchSummary $sketch
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketches = $sketches
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function inspectInventorSketch(
+  sketchName: string,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraintStatus: InventorSketchConstraintStatusSummary;
+    points: InventorSketchPointSummary[];
+    lines: InventorSketchLineSummary[];
+    circles: InventorSketchCircleSummary[];
+    arcs: InventorSketchArcSummary[];
+    ellipses: InventorSketchEllipseSummary[];
+    ellipticalArcs: InventorSketchEllipticalArcSummary[];
+    splines: InventorSketchSplineSummary[];
+    controlPointSplines: InventorSketchControlPointSplineSummary[];
+    textBoxes: InventorSketchTextBoxSummary[];
+    sketchImages: InventorSketchImageSummary[];
+    rectangularPatterns: InventorSketchRectangularPatternSummary[];
+    circularPatterns: InventorSketchCircularPatternSummary[];
+  }>
+> {
+  const payload = JSON.stringify({ sketchName });
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraintStatus: InventorSketchConstraintStatusSummary;
+    points: InventorSketchPointSummary[];
+    lines: InventorSketchLineSummary[];
+    circles: InventorSketchCircleSummary[];
+    arcs: InventorSketchArcSummary[];
+    ellipses: InventorSketchEllipseSummary[];
+    ellipticalArcs: InventorSketchEllipticalArcSummary[];
+    splines: InventorSketchSplineSummary[];
+    controlPointSplines: InventorSketchControlPointSplineSummary[];
+    textBoxes: InventorSketchTextBoxSummary[];
+    sketchImages: InventorSketchImageSummary[];
+    rectangularPatterns: InventorSketchRectangularPatternSummary[];
+    circularPatterns: InventorSketchCircularPatternSummary[];
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$points = @()
+$lines = @()
+$circles = @()
+$arcs = @()
+$ellipses = @()
+$ellipticalArcs = @()
+$splines = @()
+$controlPointSplines = @()
+$textBoxes = @()
+$sketchImages = @()
+$rectangularPatterns = @()
+$circularPatterns = @()
+
+for ($i = 1; $i -le $sketch.SketchPoints.Count; $i++) {
+  $points += Get-SketchPointSummary ($sketch.SketchPoints.Item($i)) $i
+}
+
+for ($i = 1; $i -le $sketch.SketchLines.Count; $i++) {
+  $lines += Get-SketchLineSummary ($sketch.SketchLines.Item($i)) $i
+}
+
+for ($i = 1; $i -le $sketch.SketchCircles.Count; $i++) {
+  $circles += Get-SketchCircleSummary ($sketch.SketchCircles.Item($i)) $i
+}
+
+for ($i = 1; $i -le $sketch.SketchArcs.Count; $i++) {
+  $arcs += Get-SketchArcSummary ($sketch.SketchArcs.Item($i)) $i
+}
+
+for ($i = 1; $i -le $sketch.SketchEllipses.Count; $i++) {
+  $ellipses += Get-SketchEllipseSummary ($sketch.SketchEllipses.Item($i)) $i
+}
+
+for ($i = 1; $i -le $sketch.SketchEllipticalArcs.Count; $i++) {
+  $ellipticalArcs += Get-SketchEllipticalArcSummary ($sketch.SketchEllipticalArcs.Item($i)) $i
+}
+
+for ($i = 1; $i -le $sketch.SketchSplines.Count; $i++) {
+  $splines += Get-SketchSplineSummary ($sketch.SketchSplines.Item($i)) $i
+}
+
+for ($i = 1; $i -le $sketch.SketchControlPointSplines.Count; $i++) {
+  $controlPointSplines += Get-SketchControlPointSplineSummary ($sketch.SketchControlPointSplines.Item($i)) $i
+}
+
+for ($i = 1; $i -le $sketch.TextBoxes.Count; $i++) {
+  $textBoxes += Get-SketchTextBoxSummary ($sketch.TextBoxes.Item($i)) $i
+}
+
+for ($i = 1; $i -le $sketch.SketchImages.Count; $i++) {
+  $sketchImages += Get-SketchImageSummary ($sketch.SketchImages.Item($i)) $i
+}
+
+for ($i = 1; $i -le $sketch.RectangularPatterns.Count; $i++) {
+  $rectangularPatterns += Get-SketchRectangularPatternSummary ($sketch.RectangularPatterns.Item($i)) $i
+}
+
+for ($i = 1; $i -le $sketch.CircularPatterns.Count; $i++) {
+  $circularPatterns += Get-SketchCircularPatternSummary ($sketch.CircularPatterns.Item($i)) $i
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  constraintStatus = Get-SketchConstraintStatusSummary $sketch
+  points = $points
+  lines = $lines
+  circles = $circles
+  arcs = $arcs
+  ellipses = $ellipses
+  ellipticalArcs = $ellipticalArcs
+  splines = $splines
+  controlPointSplines = $controlPointSplines
+  textBoxes = $textBoxes
+  sketchImages = $sketchImages
+  rectangularPatterns = $rectangularPatterns
+  circularPatterns = $circularPatterns
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function renameInventorSketch(
+  input: InventorSketchRenameInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; sketch: InventorSketchSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; sketch: InventorSketchSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$sketch.Name = [string]$payload.newName
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchEntities(
+  input: InventorSketchEntitiesAppendInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    addedEntityCount: number;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    addedEntityCount: number;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$beforeCount = [int]$sketch.SketchEntities.Count
+Add-SketchEntities $app $sketch $payload.entities $units
+$afterCount = [int]$sketch.SketchEntities.Count
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  addedEntityCount = ($afterCount - $beforeCount)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function deleteInventorSketchEntities(
+  input: InventorSketchEntityDeleteInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    deletedPointCount: number;
+    deletedLineCount: number;
+    deletedCircleCount: number;
+    deletedArcCount: number;
+    deletedEllipseCount: number;
+    deletedEllipticalArcCount: number;
+    deletedSplineCount: number;
+    deletedControlPointSplineCount: number;
+    deletedTextBoxCount: number;
+    deletedSketchImageCount: number;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    deletedPointCount: number;
+    deletedLineCount: number;
+    deletedCircleCount: number;
+    deletedArcCount: number;
+    deletedEllipseCount: number;
+    deletedEllipticalArcCount: number;
+    deletedSplineCount: number;
+    deletedControlPointSplineCount: number;
+    deletedTextBoxCount: number;
+    deletedSketchImageCount: number;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$pointIndices = @()
+$lineIndices = @()
+$circleIndices = @()
+$arcIndices = @()
+$ellipseIndices = @()
+$ellipticalArcIndices = @()
+$splineIndices = @()
+$controlPointSplineIndices = @()
+$textBoxIndices = @()
+$sketchImageIndices = @()
+
+if ($null -ne $payload.pointIndices) {
+  $pointIndices = @($payload.pointIndices | ForEach-Object { [int]$_ } | Sort-Object -Descending -Unique)
+}
+
+if ($null -ne $payload.lineIndices) {
+  $lineIndices = @($payload.lineIndices | ForEach-Object { [int]$_ } | Sort-Object -Descending -Unique)
+}
+
+if ($null -ne $payload.circleIndices) {
+  $circleIndices = @($payload.circleIndices | ForEach-Object { [int]$_ } | Sort-Object -Descending -Unique)
+}
+
+if ($null -ne $payload.arcIndices) {
+  $arcIndices = @($payload.arcIndices | ForEach-Object { [int]$_ } | Sort-Object -Descending -Unique)
+}
+
+if ($null -ne $payload.ellipseIndices) {
+  $ellipseIndices = @($payload.ellipseIndices | ForEach-Object { [int]$_ } | Sort-Object -Descending -Unique)
+}
+
+if ($null -ne $payload.ellipticalArcIndices) {
+  $ellipticalArcIndices = @($payload.ellipticalArcIndices | ForEach-Object { [int]$_ } | Sort-Object -Descending -Unique)
+}
+
+if ($null -ne $payload.splineIndices) {
+  $splineIndices = @($payload.splineIndices | ForEach-Object { [int]$_ } | Sort-Object -Descending -Unique)
+}
+
+if ($null -ne $payload.controlPointSplineIndices) {
+  $controlPointSplineIndices = @($payload.controlPointSplineIndices | ForEach-Object { [int]$_ } | Sort-Object -Descending -Unique)
+}
+
+if ($null -ne $payload.textBoxIndices) {
+  $textBoxIndices = @($payload.textBoxIndices | ForEach-Object { [int]$_ } | Sort-Object -Descending -Unique)
+}
+
+if ($null -ne $payload.sketchImageIndices) {
+  $sketchImageIndices = @($payload.sketchImageIndices | ForEach-Object { [int]$_ } | Sort-Object -Descending -Unique)
+}
+
+if (($pointIndices.Count -eq 0) -and ($lineIndices.Count -eq 0) -and ($circleIndices.Count -eq 0) -and ($arcIndices.Count -eq 0) -and ($ellipseIndices.Count -eq 0) -and ($ellipticalArcIndices.Count -eq 0) -and ($splineIndices.Count -eq 0) -and ($controlPointSplineIndices.Count -eq 0) -and ($textBoxIndices.Count -eq 0) -and ($sketchImageIndices.Count -eq 0)) {
+  throw 'Debes indicar al menos un indice de entidad de sketch para borrar.'
+}
+
+foreach ($pointIndex in $pointIndices) {
+  if ($pointIndex -lt 1 -or $pointIndex -gt $sketch.SketchPoints.Count) {
+    throw "El point index $pointIndex no existe en el sketch '$([string]$sketch.Name)'."
+  }
+
+  $sketch.SketchPoints.Item($pointIndex).Delete()
+}
+
+foreach ($lineIndex in $lineIndices) {
+  if ($lineIndex -lt 1 -or $lineIndex -gt $sketch.SketchLines.Count) {
+    throw "El line index $lineIndex no existe en el sketch '$([string]$sketch.Name)'."
+  }
+
+  $sketch.SketchLines.Item($lineIndex).Delete()
+}
+
+foreach ($circleIndex in $circleIndices) {
+  if ($circleIndex -lt 1 -or $circleIndex -gt $sketch.SketchCircles.Count) {
+    throw "El circle index $circleIndex no existe en el sketch '$([string]$sketch.Name)'."
+  }
+
+  $sketch.SketchCircles.Item($circleIndex).Delete()
+}
+
+foreach ($arcIndex in $arcIndices) {
+  if ($arcIndex -lt 1 -or $arcIndex -gt $sketch.SketchArcs.Count) {
+    throw "El arc index $arcIndex no existe en el sketch '$([string]$sketch.Name)'."
+  }
+
+  $sketch.SketchArcs.Item($arcIndex).Delete()
+}
+
+foreach ($ellipseIndex in $ellipseIndices) {
+  if ($ellipseIndex -lt 1 -or $ellipseIndex -gt $sketch.SketchEllipses.Count) {
+    throw "El ellipse index $ellipseIndex no existe en el sketch '$([string]$sketch.Name)'."
+  }
+
+  $sketch.SketchEllipses.Item($ellipseIndex).Delete()
+}
+
+foreach ($ellipticalArcIndex in $ellipticalArcIndices) {
+  if ($ellipticalArcIndex -lt 1 -or $ellipticalArcIndex -gt $sketch.SketchEllipticalArcs.Count) {
+    throw "El elliptical arc index $ellipticalArcIndex no existe en el sketch '$([string]$sketch.Name)'."
+  }
+
+  $sketch.SketchEllipticalArcs.Item($ellipticalArcIndex).Delete()
+}
+
+foreach ($splineIndex in $splineIndices) {
+  if ($splineIndex -lt 1 -or $splineIndex -gt $sketch.SketchSplines.Count) {
+    throw "El spline index $splineIndex no existe en el sketch '$([string]$sketch.Name)'."
+  }
+
+  $sketch.SketchSplines.Item($splineIndex).Delete()
+}
+
+foreach ($controlPointSplineIndex in $controlPointSplineIndices) {
+  if ($controlPointSplineIndex -lt 1 -or $controlPointSplineIndex -gt $sketch.SketchControlPointSplines.Count) {
+    throw "El control point spline index $controlPointSplineIndex no existe en el sketch '$([string]$sketch.Name)'."
+  }
+
+  $sketch.SketchControlPointSplines.Item($controlPointSplineIndex).Delete()
+}
+
+foreach ($textBoxIndex in $textBoxIndices) {
+  if ($textBoxIndex -lt 1 -or $textBoxIndex -gt $sketch.TextBoxes.Count) {
+    throw "El text box index $textBoxIndex no existe en el sketch '$([string]$sketch.Name)'."
+  }
+
+  $sketch.TextBoxes.Item($textBoxIndex).Delete()
+}
+
+foreach ($sketchImageIndex in $sketchImageIndices) {
+  if ($sketchImageIndex -lt 1 -or $sketchImageIndex -gt $sketch.SketchImages.Count) {
+    throw "El sketch image index $sketchImageIndex no existe en el sketch '$([string]$sketch.Name)'."
+  }
+
+  $sketch.SketchImages.Item($sketchImageIndex).Delete()
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  deletedPointCount = [int]$pointIndices.Count
+  deletedLineCount = [int]$lineIndices.Count
+  deletedCircleCount = [int]$circleIndices.Count
+  deletedArcCount = [int]$arcIndices.Count
+  deletedEllipseCount = [int]$ellipseIndices.Count
+  deletedEllipticalArcCount = [int]$ellipticalArcIndices.Count
+  deletedSplineCount = [int]$splineIndices.Count
+  deletedControlPointSplineCount = [int]$controlPointSplineIndices.Count
+  deletedTextBoxCount = [int]$textBoxIndices.Count
+  deletedSketchImageCount = [int]$sketchImageIndices.Count
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorSketchLine(
+  input: InventorSketchLineEditInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    line: InventorSketchLineSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    line: InventorSketchLineSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$lineIndex = [int]$payload.lineIndex
+
+if ($lineIndex -lt 1 -or $lineIndex -gt $sketch.SketchLines.Count) {
+  throw "El line index $lineIndex no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$line = $sketch.SketchLines.Item($lineIndex)
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+
+if ($null -ne $payload.start) {
+  $line.StartSketchPoint.MoveTo((Convert-Point2dToCm $app $payload.start $units))
+}
+
+if ($null -ne $payload.end) {
+  $line.EndSketchPoint.MoveTo((Convert-Point2dToCm $app $payload.end $units))
+}
+
+if ($null -ne $payload.construction) {
+  $line.Construction = [bool]$payload.construction
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  line = Get-SketchLineSummary $line $lineIndex
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorSketchCircle(
+  input: InventorSketchCircleEditInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    circle: InventorSketchCircleSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    circle: InventorSketchCircleSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$circleIndex = [int]$payload.circleIndex
+
+if ($circleIndex -lt 1 -or $circleIndex -gt $sketch.SketchCircles.Count) {
+  throw "El circle index $circleIndex no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$circle = $sketch.SketchCircles.Item($circleIndex)
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+
+if ($null -ne $payload.center) {
+  $circle.CenterSketchPoint.MoveTo((Convert-Point2dToCm $app $payload.center $units))
+}
+
+if ($null -ne $payload.radius) {
+  $circle.Radius = (Convert-LengthToCm ([double]$payload.radius) $units)
+}
+
+if ($null -ne $payload.construction) {
+  $circle.Construction = [bool]$payload.construction
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  circle = Get-SketchCircleSummary $circle $circleIndex
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorSketchArc(
+  input: InventorSketchArcEditInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    arc: InventorSketchArcSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    arc: InventorSketchArcSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$arcIndex = [int]$payload.arcIndex
+
+if ($arcIndex -lt 1 -or $arcIndex -gt $sketch.SketchArcs.Count) {
+  throw "El arc index $arcIndex no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$arc = $sketch.SketchArcs.Item($arcIndex)
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+
+if ($null -ne $payload.center) {
+  $arc.CenterSketchPoint.MoveTo((Convert-Point2dToCm $app $payload.center $units))
+}
+
+if ($null -ne $payload.start) {
+  $arc.StartSketchPoint.MoveTo((Convert-Point2dToCm $app $payload.start $units))
+}
+
+if ($null -ne $payload.end) {
+  $arc.EndSketchPoint.MoveTo((Convert-Point2dToCm $app $payload.end $units))
+}
+
+if ($null -ne $payload.construction) {
+  $arc.Construction = [bool]$payload.construction
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  arc = Get-SketchArcSummary $arc $arcIndex
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorSketchPoint(
+  input: InventorSketchPointEditInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    point: InventorSketchPointSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    point: InventorSketchPointSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$pointIndex = [int]$payload.pointIndex
+
+if ($pointIndex -lt 1 -or $pointIndex -gt $sketch.SketchPoints.Count) {
+  throw "El point index $pointIndex no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$point = $sketch.SketchPoints.Item($pointIndex)
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+
+if ($null -ne $payload.point) {
+  $point.MoveTo((Convert-Point2dToCm $app $payload.point $units))
+}
+
+if ($null -ne $payload.holeCenter) {
+  $point.HoleCenter = [bool]$payload.holeCenter
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  point = Get-SketchPointSummary $point $pointIndex
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorSketchEllipse(
+  input: InventorSketchEllipseEditInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    ellipse: InventorSketchEllipseSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    ellipse: InventorSketchEllipseSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$ellipseIndex = [int]$payload.ellipseIndex
+
+if ($ellipseIndex -lt 1 -or $ellipseIndex -gt $sketch.SketchEllipses.Count) {
+  throw "El ellipse index $ellipseIndex no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$ellipse = $sketch.SketchEllipses.Item($ellipseIndex)
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+
+if ($null -ne $payload.center) {
+  $ellipse.CenterSketchPoint.MoveTo((Convert-Point2dToCm $app $payload.center $units))
+}
+if ($null -ne $payload.majorRadius) {
+  $ellipse.MajorRadius = (Convert-LengthToCm ([double]$payload.majorRadius) $units)
+}
+if ($null -ne $payload.minorRadius) {
+  $ellipse.MinorRadius = (Convert-LengthToCm ([double]$payload.minorRadius) $units)
+}
+if ($null -ne $payload.construction) {
+  $ellipse.Construction = [bool]$payload.construction
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  ellipse = Get-SketchEllipseSummary $ellipse $ellipseIndex
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorSketchEllipticalArc(
+  input: InventorSketchEllipticalArcEditInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    ellipticalArc: InventorSketchEllipticalArcSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    ellipticalArc: InventorSketchEllipticalArcSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$ellipticalArcIndex = [int]$payload.ellipticalArcIndex
+
+if ($ellipticalArcIndex -lt 1 -or $ellipticalArcIndex -gt $sketch.SketchEllipticalArcs.Count) {
+  throw "El elliptical arc index $ellipticalArcIndex no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$ellipticalArc = $sketch.SketchEllipticalArcs.Item($ellipticalArcIndex)
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+
+if ($null -ne $payload.center) {
+  $ellipticalArc.CenterSketchPoint.MoveTo((Convert-Point2dToCm $app $payload.center $units))
+}
+if ($null -ne $payload.majorRadius) {
+  $ellipticalArc.MajorRadius = (Convert-LengthToCm ([double]$payload.majorRadius) $units)
+}
+if ($null -ne $payload.minorRadius) {
+  $ellipticalArc.MinorRadius = (Convert-LengthToCm ([double]$payload.minorRadius) $units)
+}
+if ($null -ne $payload.construction) {
+  $ellipticalArc.Construction = [bool]$payload.construction
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  ellipticalArc = Get-SketchEllipticalArcSummary $ellipticalArc $ellipticalArcIndex
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorSketchSpline(
+  input: InventorSketchSplineEditInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    spline: InventorSketchSplineSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    spline: InventorSketchSplineSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$splineIndex = [int]$payload.splineIndex
+
+if ($splineIndex -lt 1 -or $splineIndex -gt $sketch.SketchSplines.Count) {
+  throw "El spline index $splineIndex no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$spline = $sketch.SketchSplines.Item($splineIndex)
+
+if ($null -ne $payload.construction) {
+  $spline.Construction = [bool]$payload.construction
+}
+if ($null -ne $payload.closed) {
+  $spline.Closed = [bool]$payload.closed
+}
+if ($null -ne $payload.tension) {
+  $spline.Tension = [double]$payload.tension
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  spline = Get-SketchSplineSummary $spline $splineIndex
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorSketchControlPointSpline(
+  input: InventorSketchControlPointSplineEditInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    controlPointSpline: InventorSketchControlPointSplineSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    controlPointSpline: InventorSketchControlPointSplineSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$controlPointSplineIndex = [int]$payload.controlPointSplineIndex
+
+if ($controlPointSplineIndex -lt 1 -or $controlPointSplineIndex -gt $sketch.SketchControlPointSplines.Count) {
+  throw "El control point spline index $controlPointSplineIndex no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$spline = $sketch.SketchControlPointSplines.Item($controlPointSplineIndex)
+
+if ($null -ne $payload.construction) {
+  $spline.Construction = [bool]$payload.construction
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  controlPointSpline = Get-SketchControlPointSplineSummary $spline $controlPointSplineIndex
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorSketchTextBox(
+  input: InventorSketchTextBoxEditInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    textBox: InventorSketchTextBoxSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    textBox: InventorSketchTextBoxSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$textBoxIndex = [int]$payload.textBoxIndex
+
+if ($textBoxIndex -lt 1 -or $textBoxIndex -gt $sketch.TextBoxes.Count) {
+  throw "El text box index $textBoxIndex no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$textBox = $sketch.TextBoxes.Item($textBoxIndex)
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+
+if ($null -ne $payload.text) {
+  $textBox.Text = [string]$payload.text
+}
+if ($null -ne $payload.formattedText) {
+  $textBox.FormattedText = [string]$payload.formattedText
+}
+if ($null -ne $payload.origin) {
+  $textBox.Origin = (Convert-Point2dToCm $app $payload.origin $units)
+}
+if ($null -ne $payload.width) {
+  $textBox.Width = (Convert-LengthToCm ([double]$payload.width) $units)
+}
+if ($null -ne $payload.height) {
+  $textBox.Height = (Convert-LengthToCm ([double]$payload.height) $units)
+}
+if ($null -ne $payload.showBoundaries) {
+  $textBox.ShowBoundaries = [bool]$payload.showBoundaries
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  textBox = Get-SketchTextBoxSummary $textBox $textBoxIndex
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorSketchImage(
+  input: InventorSketchImageEditInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    sketchImage: InventorSketchImageSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    sketchImage: InventorSketchImageSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$sketchImageIndex = [int]$payload.sketchImageIndex
+
+if ($sketchImageIndex -lt 1 -or $sketchImageIndex -gt $sketch.SketchImages.Count) {
+  throw "El sketch image index $sketchImageIndex no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$sketchImage = $sketch.SketchImages.Item($sketchImageIndex)
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+
+if ($null -ne $payload.position) {
+  $sketchImage.Position = (Convert-Point2dToCm $app $payload.position $units)
+}
+if ($null -ne $payload.width) {
+  $sketchImage.Width = (Convert-LengthToCm ([double]$payload.width) $units)
+}
+if ($null -ne $payload.height) {
+  $sketchImage.Height = (Convert-LengthToCm ([double]$payload.height) $units)
+}
+if ($null -ne $payload.visible) {
+  $sketchImage.Visible = [bool]$payload.visible
+}
+if ($null -ne $payload.transparent) {
+  $sketchImage.Transparent = [bool]$payload.transparent
+}
+if ($null -ne $payload.name) {
+  $sketchImage.Name = [string]$payload.name
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  sketchImage = Get-SketchImageSummary $sketchImage $sketchImageIndex
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function moveInventorSketchObjects(
+  input: InventorSketchMoveInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    transform: InventorSketchTransformSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    transform: InventorSketchTransformSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$copy = if ($null -eq $payload.copy) { $false } else { [bool]$payload.copy }
+$dxCm = (Convert-LengthToCm ([double]$payload.vector[0]) $units)
+$dyCm = (Convert-LengthToCm ([double]$payload.vector[1]) $units)
+$affectedEntityCount = [int]$payload.entities.Count
+$createdEntityCount = 0
+
+if ($copy) {
+  foreach ($entityReference in $payload.entities) {
+    $null = Copy-SketchEntityWithTranslation $app $sketch $entityReference $dxCm $dyCm
+    $createdEntityCount += 1
+  }
+} else {
+  $visitedPointKeys = @{}
+
+  foreach ($entityReference in $payload.entities) {
+    $entity = Resolve-SketchEntityReference $sketch $entityReference
+
+    switch ([string]$entityReference.entityType) {
+      'line' {
+        $null = Move-SketchPointOnce $app $entity.StartSketchPoint $dxCm $dyCm $visitedPointKeys
+        $null = Move-SketchPointOnce $app $entity.EndSketchPoint $dxCm $dyCm $visitedPointKeys
+      }
+      'circle' {
+        $null = Move-SketchPointOnce $app $entity.CenterSketchPoint $dxCm $dyCm $visitedPointKeys
+      }
+      'arc' {
+        $null = Move-SketchPointOnce $app $entity.CenterSketchPoint $dxCm $dyCm $visitedPointKeys
+        $null = Move-SketchPointOnce $app $entity.StartSketchPoint $dxCm $dyCm $visitedPointKeys
+        $null = Move-SketchPointOnce $app $entity.EndSketchPoint $dxCm $dyCm $visitedPointKeys
+      }
+      'point' {
+        $null = Move-SketchPointOnce $app $entity $dxCm $dyCm $visitedPointKeys
+      }
+      default {
+        throw "entityType '$([string]$entityReference.entityType)' no soportado para move."
+      }
+    }
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  transform = [ordered]@{
+    affectedEntityCount = $affectedEntityCount
+    createdEntityCount = $createdEntityCount
+    copy = $copy
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function rotateInventorSketchObjects(
+  input: InventorSketchRotateInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    transform: InventorSketchTransformSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    transform: InventorSketchTransformSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$copy = if ($null -eq $payload.copy) { $false } else { [bool]$payload.copy }
+$angleRadians = ([double]$payload.angleDegrees * [Math]::PI / 180.0)
+$centerPoint = Convert-Point2dToCm $app $payload.center $units
+$centerX = [double]$centerPoint.X
+$centerY = [double]$centerPoint.Y
+$affectedEntityCount = [int]$payload.entities.Count
+$createdEntityCount = 0
+
+if ($copy) {
+  foreach ($entityReference in $payload.entities) {
+    $null = Copy-SketchEntityWithRotation $app $sketch $entityReference $centerX $centerY $angleRadians
+    $createdEntityCount += 1
+  }
+} else {
+  $visitedPointKeys = @{}
+
+  foreach ($entityReference in $payload.entities) {
+    $entity = Resolve-SketchEntityReference $sketch $entityReference
+
+    switch ([string]$entityReference.entityType) {
+      'line' {
+        $null = Rotate-SketchPointOnce $app $entity.StartSketchPoint $centerX $centerY $angleRadians $visitedPointKeys
+        $null = Rotate-SketchPointOnce $app $entity.EndSketchPoint $centerX $centerY $angleRadians $visitedPointKeys
+      }
+      'circle' {
+        $null = Rotate-SketchPointOnce $app $entity.CenterSketchPoint $centerX $centerY $angleRadians $visitedPointKeys
+      }
+      'arc' {
+        $null = Rotate-SketchPointOnce $app $entity.CenterSketchPoint $centerX $centerY $angleRadians $visitedPointKeys
+        $null = Rotate-SketchPointOnce $app $entity.StartSketchPoint $centerX $centerY $angleRadians $visitedPointKeys
+        $null = Rotate-SketchPointOnce $app $entity.EndSketchPoint $centerX $centerY $angleRadians $visitedPointKeys
+      }
+      'point' {
+        $null = Rotate-SketchPointOnce $app $entity $centerX $centerY $angleRadians $visitedPointKeys
+      }
+      default {
+        throw "entityType '$([string]$entityReference.entityType)' no soportado para rotate."
+      }
+    }
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  transform = [ordered]@{
+    affectedEntityCount = $affectedEntityCount
+    createdEntityCount = $createdEntityCount
+    copy = $copy
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function offsetInventorSketchEntities(
+  input: InventorSketchOffsetInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    offset: InventorSketchOffsetSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    offset: InventorSketchOffsetSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$objects = New-SketchEntityCollection $app $sketch $payload.entities
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$distanceCm = (Convert-LengthToCm ([double]$payload.distance) $units)
+$naturalOffsetDirection = if ($null -eq $payload.naturalOffsetDirection) { $true } else { [bool]$payload.naturalOffsetDirection }
+$includeConnectedEntities = if ($null -eq $payload.includeConnectedEntities) { $false } else { [bool]$payload.includeConnectedEntities }
+$createOffsetConstraints = if ($null -eq $payload.createOffsetConstraints) { $true } else { [bool]$payload.createOffsetConstraints }
+$created = $sketch.OffsetSketchEntitiesUsingDistance(
+  $objects,
+  $distanceCm,
+  $naturalOffsetDirection,
+  $includeConnectedEntities,
+  $createOffsetConstraints
+)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  offset = [ordered]@{
+    affectedEntityCount = [int]$objects.Count
+    createdEntityCount = (Get-CollectionCount $created)
+    distanceCm = $distanceCm
+    naturalOffsetDirection = $naturalOffsetDirection
+    includeConnectedEntities = $includeConnectedEntities
+    createOffsetConstraints = $createOffsetConstraints
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function offsetInventorSketchEntitiesByPoint(
+  input: InventorSketchOffsetByPointInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    offset: InventorSketchOffsetByPointSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    offset: InventorSketchOffsetByPointSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$objects = New-SketchEntityCollection $app $sketch $payload.entities
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$offsetPoint = Convert-Point2dToCm $app $payload.offsetPoint $units
+$includeConnectedEntities = if ($null -eq $payload.includeConnectedEntities) { $false } else { [bool]$payload.includeConnectedEntities }
+$createOffsetConstraints = if ($null -eq $payload.createOffsetConstraints) { $true } else { [bool]$payload.createOffsetConstraints }
+$created = $sketch.OffsetSketchEntitiesUsingPoint(
+  $objects,
+  $offsetPoint,
+  $includeConnectedEntities,
+  $createOffsetConstraints
+)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  offset = [ordered]@{
+    affectedEntityCount = [int]$objects.Count
+    createdEntityCount = (Get-CollectionCount $created)
+    offsetPointCm = @([double]$offsetPoint.X, [double]$offsetPoint.Y)
+    includeConnectedEntities = $includeConnectedEntities
+    createOffsetConstraints = $createOffsetConstraints
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function rectangularPatternInventorSketch(
+  input: InventorSketchRectangularPatternInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    pattern: InventorSketchRectangularPatternSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    pattern: InventorSketchRectangularPatternSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$geometries = New-SketchEntityCollection $app $sketch $payload.entities
+$xDirectionEntity = Resolve-SketchEntityReference $sketch $payload.xDirectionEntity
+$xCount = [int]$payload.xCount
+$xSpacing = (Convert-LengthToCm ([double]$payload.xSpacing) $units)
+$naturalXDirection = if ($null -eq $payload.naturalXDirection) { $true } else { [bool]$payload.naturalXDirection }
+$xDirectionSymmetric = if ($null -eq $payload.xDirectionSymmetric) { $false } else { [bool]$payload.xDirectionSymmetric }
+$yDirectionEntity = if ($null -eq $payload.yDirectionEntity) { $xDirectionEntity } else { Resolve-SketchEntityReference $sketch $payload.yDirectionEntity }
+$yCount = if ($null -eq $payload.yCount) { 1 } else { [int]$payload.yCount }
+$ySpacing = if ($null -eq $payload.ySpacing) { 0.0 } else { (Convert-LengthToCm ([double]$payload.ySpacing) $units) }
+$naturalYDirection = if ($null -eq $payload.naturalYDirection) { $true } else { [bool]$payload.naturalYDirection }
+$yDirectionSymmetric = if ($null -eq $payload.yDirectionSymmetric) { $false } else { [bool]$payload.yDirectionSymmetric }
+$associative = if ($null -eq $payload.associative) { $true } else { [bool]$payload.associative }
+$fitted = if ($null -eq $payload.fitted) { $false } else { [bool]$payload.fitted }
+$definition = $sketch.RectangularPatterns.CreateDefinition(
+  $geometries,
+  $xDirectionEntity,
+  $xCount,
+  $naturalXDirection,
+  $xDirectionSymmetric,
+  $xSpacing,
+  $yDirectionEntity,
+  $yCount,
+  $naturalYDirection,
+  $yDirectionSymmetric,
+  $ySpacing,
+  $associative,
+  $fitted,
+  $null,
+  $null
+)
+$pattern = $sketch.RectangularPatterns.Add($definition)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  pattern = Get-SketchRectangularPatternSummary $pattern ([int]$sketch.RectangularPatterns.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorSketchRectangularPattern(
+  input: InventorSketchRectangularPatternEditInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    pattern: InventorSketchRectangularPatternSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    pattern: InventorSketchRectangularPatternSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$patternIndex = [int]$payload.patternIndex
+
+if ($patternIndex -lt 1 -or $patternIndex -gt $sketch.RectangularPatterns.Count) {
+  throw "El pattern index $patternIndex no existe en RectangularPatterns del sketch '$([string]$sketch.Name)'."
+}
+
+$pattern = $sketch.RectangularPatterns.Item($patternIndex)
+$definition = $pattern.Definition
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+
+if ($null -ne $payload.xCount) {
+  $definition.XCount.Expression = ([int]$payload.xCount).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+}
+if ($null -ne $payload.xSpacing) {
+  $definition.XSpacing.Expression = (Convert-LengthToCm ([double]$payload.xSpacing) $units).ToString([System.Globalization.CultureInfo]::InvariantCulture) + ' cm'
+}
+if ($null -ne $payload.yCount) {
+  $definition.YCount.Expression = ([int]$payload.yCount).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+}
+if ($null -ne $payload.ySpacing) {
+  $definition.YSpacing.Expression = (Convert-LengthToCm ([double]$payload.ySpacing) $units).ToString([System.Globalization.CultureInfo]::InvariantCulture) + ' cm'
+}
+if ($null -ne $payload.naturalXDirection) {
+  $definition.NaturalXDirection = [bool]$payload.naturalXDirection
+}
+if ($null -ne $payload.xDirectionSymmetric) {
+  $definition.XDirectionSymmetric = [bool]$payload.xDirectionSymmetric
+}
+if ($null -ne $payload.naturalYDirection) {
+  $definition.NaturalYDirection = [bool]$payload.naturalYDirection
+}
+if ($null -ne $payload.yDirectionSymmetric) {
+  $definition.YDirectionSymmetric = [bool]$payload.yDirectionSymmetric
+}
+if ($null -ne $payload.associative) {
+  $definition.Associative = [bool]$payload.associative
+}
+if ($null -ne $payload.fitted) {
+  $definition.Fitted = [bool]$payload.fitted
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  pattern = Get-SketchRectangularPatternSummary $pattern $patternIndex
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function circularPatternInventorSketch(
+  input: InventorSketchCircularPatternInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    pattern: InventorSketchCircularPatternSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    pattern: InventorSketchCircularPatternSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$geometries = New-SketchEntityCollection $app $sketch $payload.entities
+$axisEntity = Resolve-SketchEntityReference $sketch $payload.axisEntity
+$count = [int]$payload.count
+$angleDegrees = if ($null -eq $payload.angleDegrees) { 360.0 } else { [double]$payload.angleDegrees }
+$naturalAxisDirection = if ($null -eq $payload.naturalAxisDirection) { $true } else { [bool]$payload.naturalAxisDirection }
+$symmetric = if ($null -eq $payload.symmetric) { $false } else { [bool]$payload.symmetric }
+$associative = if ($null -eq $payload.associative) { $true } else { [bool]$payload.associative }
+$fitted = if ($null -eq $payload.fitted) { $false } else { [bool]$payload.fitted }
+$definition = $sketch.CircularPatterns.CreateDefinition(
+  $geometries,
+  $axisEntity,
+  $naturalAxisDirection,
+  $count,
+  ($angleDegrees.ToString([System.Globalization.CultureInfo]::InvariantCulture) + ' deg'),
+  $symmetric,
+  $associative,
+  $fitted,
+  $null,
+  $null
+)
+$pattern = $sketch.CircularPatterns.Add($definition)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  pattern = Get-SketchCircularPatternSummary $pattern ([int]$sketch.CircularPatterns.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorSketchCircularPattern(
+  input: InventorSketchCircularPatternEditInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    pattern: InventorSketchCircularPatternSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    pattern: InventorSketchCircularPatternSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$patternIndex = [int]$payload.patternIndex
+
+if ($patternIndex -lt 1 -or $patternIndex -gt $sketch.CircularPatterns.Count) {
+  throw "El pattern index $patternIndex no existe en CircularPatterns del sketch '$([string]$sketch.Name)'."
+}
+
+$pattern = $sketch.CircularPatterns.Item($patternIndex)
+$definition = $pattern.Definition
+
+if ($null -ne $payload.count) {
+  $definition.Count.Expression = ([int]$payload.count).ToString([System.Globalization.CultureInfo]::InvariantCulture)
+}
+if ($null -ne $payload.angleDegrees) {
+  $definition.Angle.Expression = ([double]$payload.angleDegrees).ToString([System.Globalization.CultureInfo]::InvariantCulture) + ' deg'
+}
+if ($null -ne $payload.naturalAxisDirection) {
+  $definition.NaturalAxisDirection = [bool]$payload.naturalAxisDirection
+}
+if ($null -ne $payload.symmetric) {
+  $definition.Symmetric = [bool]$payload.symmetric
+}
+if ($null -ne $payload.associative) {
+  $definition.Associative = [bool]$payload.associative
+}
+if ($null -ne $payload.fitted) {
+  $definition.Fitted = [bool]$payload.fitted
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  pattern = Get-SketchCircularPatternSummary $pattern $patternIndex
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchFillet(
+  input: InventorSketchFilletInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    arc: InventorSketchArcSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    arc: InventorSketchArcSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$lineIndexOne = [int]$payload.lineIndexOne
+$lineIndexTwo = [int]$payload.lineIndexTwo
+
+if ($lineIndexOne -lt 1 -or $lineIndexOne -gt $sketch.SketchLines.Count) {
+  throw "El lineIndexOne $lineIndexOne no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+if ($lineIndexTwo -lt 1 -or $lineIndexTwo -gt $sketch.SketchLines.Count) {
+  throw "El lineIndexTwo $lineIndexTwo no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$radiusCm = (Convert-LengthToCm ([double]$payload.radius) $units)
+$arc = $sketch.SketchArcs.AddByFillet(
+  $sketch.SketchLines.Item($lineIndexOne),
+  $sketch.SketchLines.Item($lineIndexTwo),
+  $radiusCm,
+  (Convert-Point2dToCm $app $payload.nearPointOne $units),
+  (Convert-Point2dToCm $app $payload.nearPointTwo $units)
+)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  arc = Get-SketchArcSummary $arc ([int]$sketch.SketchArcs.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function listInventorSketchConstraints(
+  sketchName: string,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraints: InventorSketchConstraintSummary[];
+  }>
+> {
+  const payload = JSON.stringify({ sketchName });
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraints: InventorSketchConstraintSummary[];
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$constraints = @()
+
+for ($i = 1; $i -le $sketch.GeometricConstraints.Count; $i++) {
+  $constraints += Get-SketchConstraintSummary ($sketch.GeometricConstraints.Item($i)) $i
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  constraints = $constraints
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchLineConstraint(
+  input: InventorSketchLineConstraintInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$constraintType = [string]$payload.constraintType
+$constraint = $null
+
+switch ($constraintType) {
+  'horizontal' {
+    $lineIndex = [int]$payload.lineIndex
+    if ($lineIndex -lt 1 -or $lineIndex -gt $sketch.SketchLines.Count) {
+      throw "El line index $lineIndex no existe en el sketch '$([string]$sketch.Name)'."
+    }
+
+    $constraint = $sketch.GeometricConstraints.AddHorizontal($sketch.SketchLines.Item($lineIndex))
+  }
+  'vertical' {
+    $lineIndex = [int]$payload.lineIndex
+    if ($lineIndex -lt 1 -or $lineIndex -gt $sketch.SketchLines.Count) {
+      throw "El line index $lineIndex no existe en el sketch '$([string]$sketch.Name)'."
+    }
+
+    $constraint = $sketch.GeometricConstraints.AddVertical($sketch.SketchLines.Item($lineIndex))
+  }
+  'parallel' {
+    $lineIndexOne = [int]$payload.lineIndexOne
+    $lineIndexTwo = [int]$payload.lineIndexTwo
+    if ($lineIndexOne -lt 1 -or $lineIndexOne -gt $sketch.SketchLines.Count) {
+      throw "El lineIndexOne $lineIndexOne no existe en el sketch '$([string]$sketch.Name)'."
+    }
+    if ($lineIndexTwo -lt 1 -or $lineIndexTwo -gt $sketch.SketchLines.Count) {
+      throw "El lineIndexTwo $lineIndexTwo no existe en el sketch '$([string]$sketch.Name)'."
+    }
+
+    $constraint = $sketch.GeometricConstraints.AddParallel(
+      $sketch.SketchLines.Item($lineIndexOne),
+      $sketch.SketchLines.Item($lineIndexTwo)
+    )
+  }
+  'perpendicular' {
+    $lineIndexOne = [int]$payload.lineIndexOne
+    $lineIndexTwo = [int]$payload.lineIndexTwo
+    if ($lineIndexOne -lt 1 -or $lineIndexOne -gt $sketch.SketchLines.Count) {
+      throw "El lineIndexOne $lineIndexOne no existe en el sketch '$([string]$sketch.Name)'."
+    }
+    if ($lineIndexTwo -lt 1 -or $lineIndexTwo -gt $sketch.SketchLines.Count) {
+      throw "El lineIndexTwo $lineIndexTwo no existe en el sketch '$([string]$sketch.Name)'."
+    }
+
+    $constraint = $sketch.GeometricConstraints.AddPerpendicular(
+      $sketch.SketchLines.Item($lineIndexOne),
+      $sketch.SketchLines.Item($lineIndexTwo)
+    )
+  }
+  'collinear' {
+    $lineIndexOne = [int]$payload.lineIndexOne
+    $lineIndexTwo = [int]$payload.lineIndexTwo
+    if ($lineIndexOne -lt 1 -or $lineIndexOne -gt $sketch.SketchLines.Count) {
+      throw "El lineIndexOne $lineIndexOne no existe en el sketch '$([string]$sketch.Name)'."
+    }
+    if ($lineIndexTwo -lt 1 -or $lineIndexTwo -gt $sketch.SketchLines.Count) {
+      throw "El lineIndexTwo $lineIndexTwo no existe en el sketch '$([string]$sketch.Name)'."
+    }
+
+    $constraint = $sketch.GeometricConstraints.AddCollinear(
+      $sketch.SketchLines.Item($lineIndexOne),
+      $sketch.SketchLines.Item($lineIndexTwo)
+    )
+  }
+  default {
+    throw "Constraint type no soportado: $constraintType"
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  constraint = Get-SketchConstraintSummary $constraint ([int]$sketch.GeometricConstraints.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchEqualLengthConstraint(
+  input: InventorSketchEqualLengthConstraintInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$lineIndexOne = [int]$payload.lineIndexOne
+$lineIndexTwo = [int]$payload.lineIndexTwo
+
+if ($lineIndexOne -lt 1 -or $lineIndexOne -gt $sketch.SketchLines.Count) {
+  throw "El lineIndexOne $lineIndexOne no existe en el sketch '$([string]$sketch.Name)'."
+}
+if ($lineIndexTwo -lt 1 -or $lineIndexTwo -gt $sketch.SketchLines.Count) {
+  throw "El lineIndexTwo $lineIndexTwo no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$constraint = $sketch.GeometricConstraints.AddEqualLength(
+  $sketch.SketchLines.Item($lineIndexOne),
+  $sketch.SketchLines.Item($lineIndexTwo)
+)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  constraint = Get-SketchConstraintSummary $constraint ([int]$sketch.GeometricConstraints.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchSymmetryConstraint(
+  input: InventorSketchSymmetryConstraintInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$lineIndexOne = [int]$payload.lineIndexOne
+$lineIndexTwo = [int]$payload.lineIndexTwo
+$symmetryLineIndex = [int]$payload.symmetryLineIndex
+
+if ($lineIndexOne -lt 1 -or $lineIndexOne -gt $sketch.SketchLines.Count) {
+  throw "El lineIndexOne $lineIndexOne no existe en el sketch '$([string]$sketch.Name)'."
+}
+if ($lineIndexTwo -lt 1 -or $lineIndexTwo -gt $sketch.SketchLines.Count) {
+  throw "El lineIndexTwo $lineIndexTwo no existe en el sketch '$([string]$sketch.Name)'."
+}
+if ($symmetryLineIndex -lt 1 -or $symmetryLineIndex -gt $sketch.SketchLines.Count) {
+  throw "El symmetryLineIndex $symmetryLineIndex no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$constraint = $sketch.GeometricConstraints.AddSymmetry(
+  $sketch.SketchLines.Item($lineIndexOne),
+  $sketch.SketchLines.Item($lineIndexTwo),
+  $sketch.SketchLines.Item($symmetryLineIndex)
+)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  constraint = Get-SketchConstraintSummary $constraint ([int]$sketch.GeometricConstraints.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchCoincidentConstraint(
+  input: InventorSketchCoincidentConstraintInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary | null;
+    mergeApplied: boolean;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary | null;
+    mergeApplied: boolean;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$pointOne = Resolve-SketchPointReference $sketch $payload.pointOne
+$pointTwo = Resolve-SketchPointReference $sketch $payload.pointTwo
+$pointOne.Merge($pointTwo)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  constraint = $null
+  mergeApplied = $true
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchTangentConstraint(
+  input: InventorSketchTangentConstraintInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$entityOne = Resolve-SketchEntityReference $sketch $payload.entityOne
+$entityTwo = Resolve-SketchEntityReference $sketch $payload.entityTwo
+$constraint = $sketch.GeometricConstraints.AddTangent($entityOne, $entityTwo)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  constraint = Get-SketchConstraintSummary $constraint ([int]$sketch.GeometricConstraints.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchConcentricConstraint(
+  input: InventorSketchCirclePairConstraintInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$circleIndexOne = [int]$payload.circleIndexOne
+$circleIndexTwo = [int]$payload.circleIndexTwo
+
+if ($circleIndexOne -lt 1 -or $circleIndexOne -gt $sketch.SketchCircles.Count) {
+  throw "El circleIndexOne $circleIndexOne no existe en el sketch '$([string]$sketch.Name)'."
+}
+if ($circleIndexTwo -lt 1 -or $circleIndexTwo -gt $sketch.SketchCircles.Count) {
+  throw "El circleIndexTwo $circleIndexTwo no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$constraint = $sketch.GeometricConstraints.AddConcentric(
+  $sketch.SketchCircles.Item($circleIndexOne),
+  $sketch.SketchCircles.Item($circleIndexTwo)
+)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  constraint = Get-SketchConstraintSummary $constraint ([int]$sketch.GeometricConstraints.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchEqualRadiusConstraint(
+  input: InventorSketchCirclePairConstraintInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$circleIndexOne = [int]$payload.circleIndexOne
+$circleIndexTwo = [int]$payload.circleIndexTwo
+
+if ($circleIndexOne -lt 1 -or $circleIndexOne -gt $sketch.SketchCircles.Count) {
+  throw "El circleIndexOne $circleIndexOne no existe en el sketch '$([string]$sketch.Name)'."
+}
+if ($circleIndexTwo -lt 1 -or $circleIndexTwo -gt $sketch.SketchCircles.Count) {
+  throw "El circleIndexTwo $circleIndexTwo no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$constraint = $sketch.GeometricConstraints.AddEqualRadius(
+  $sketch.SketchCircles.Item($circleIndexOne),
+  $sketch.SketchCircles.Item($circleIndexTwo)
+)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  constraint = Get-SketchConstraintSummary $constraint ([int]$sketch.GeometricConstraints.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchMidpointConstraint(
+  input: InventorSketchMidpointConstraintInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$point = Resolve-SketchPointReference $sketch $payload.point
+$lineIndex = [int]$payload.lineIndex
+
+if ($lineIndex -lt 1 -or $lineIndex -gt $sketch.SketchLines.Count) {
+  throw "El line index $lineIndex no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$constraint = $sketch.GeometricConstraints.AddMidpoint($point, $sketch.SketchLines.Item($lineIndex))
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  constraint = Get-SketchConstraintSummary $constraint ([int]$sketch.GeometricConstraints.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchPointConstraint(
+  input: InventorSketchPointConstraintInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$pointOne = Resolve-SketchPointReference $sketch $payload.pointOne
+$pointTwo = Resolve-SketchPointReference $sketch $payload.pointTwo
+$constraint = $null
+
+switch ([string]$payload.constraintType) {
+  'horizontal_align' {
+    $constraint = $sketch.GeometricConstraints.AddHorizontalAlign($pointOne, $pointTwo)
+  }
+  'vertical_align' {
+    $constraint = $sketch.GeometricConstraints.AddVerticalAlign($pointOne, $pointTwo)
+  }
+  default {
+    throw "Constraint type no soportado para puntos: $([string]$payload.constraintType)"
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  constraint = Get-SketchConstraintSummary $constraint ([int]$sketch.GeometricConstraints.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchGroundConstraint(
+  input: InventorSketchGroundConstraintInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$entity = Resolve-SketchEntityReference $sketch $payload.entity
+$constraint = $sketch.GeometricConstraints.AddGround($entity)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  constraint = Get-SketchConstraintSummary $constraint ([int]$sketch.GeometricConstraints.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchMidpointToArcConstraint(
+  input: InventorSketchMidpointToArcConstraintInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$point = Resolve-SketchPointReference $sketch $payload.point
+$arcIndex = [int]$payload.arcIndex
+
+if ($arcIndex -lt 1 -or $arcIndex -gt $sketch.SketchArcs.Count) {
+  throw "El arc index $arcIndex no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$constraint = $sketch.GeometricConstraints.AddMidPointToArc($point, $sketch.SketchArcs.Item($arcIndex))
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  constraint = Get-SketchConstraintSummary $constraint ([int]$sketch.GeometricConstraints.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchSmoothConstraint(
+  input: InventorSketchSmoothConstraintInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    constraint: InventorSketchConstraintSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$entityOne = Resolve-SketchEntityReference $sketch $payload.entityOne
+$entityTwo = Resolve-SketchEntityReference $sketch $payload.entityTwo
+$proximityPoint = Convert-Point2dToCm $app $payload.proximityPoint $units
+$constraint = $sketch.GeometricConstraints.AddSmooth($entityOne, $entityTwo, $proximityPoint)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  constraint = Get-SketchConstraintSummary $constraint ([int]$sketch.GeometricConstraints.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function deleteInventorSketchConstraints(
+  input: InventorSketchConstraintDeleteInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    deletedConstraintCount: number;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    deletedConstraintCount: number;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$constraintIndices = @($payload.constraintIndices | ForEach-Object { [int]$_ } | Sort-Object -Descending -Unique)
+
+if ($constraintIndices.Count -eq 0) {
+  throw 'Debes indicar al menos un constraint index para borrar.'
+}
+
+foreach ($constraintIndex in $constraintIndices) {
+  if ($constraintIndex -lt 1 -or $constraintIndex -gt $sketch.GeometricConstraints.Count) {
+    throw "El constraint index $constraintIndex no existe en el sketch '$([string]$sketch.Name)'."
+  }
+
+  $sketch.GeometricConstraints.Item($constraintIndex).Delete()
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  deletedConstraintCount = [int]$constraintIndices.Count
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function listInventorSketchDimensions(
+  sketchName: string,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    dimensions: InventorSketchDimensionSummary[];
+  }>
+> {
+  const payload = JSON.stringify({ sketchName });
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    dimensions: InventorSketchDimensionSummary[];
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$dimensions = @()
+
+for ($i = 1; $i -le $sketch.DimensionConstraints.Count; $i++) {
+  $dimensions += Get-SketchDimensionSummary ($sketch.DimensionConstraints.Item($i)) $i
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  dimensions = $dimensions
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchDimension(
+  input: InventorSketchDimensionInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    dimension: InventorSketchDimensionSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    dimension: InventorSketchDimensionSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$textPoint = Convert-Point2dToCm $app $payload.textPoint $units
+$dimension = $null
+$driven = if ($null -eq $payload.driven) { $false } else { [bool]$payload.driven }
+
+switch ([string]$payload.type) {
+  'two_point_distance' {
+    $pointOne = Resolve-SketchPointReference $sketch $payload.pointOne
+    $pointTwo = Resolve-SketchPointReference $sketch $payload.pointTwo
+    $orientation = Resolve-DimensionOrientation ([string]$payload.orientation)
+    $dimension = $sketch.DimensionConstraints.AddTwoPointDistance($pointOne, $pointTwo, $orientation, $textPoint, $driven)
+  }
+  'three_point_angle' {
+    $pointOne = Resolve-SketchPointReference $sketch $payload.pointOne
+    $pointTwo = Resolve-SketchPointReference $sketch $payload.pointTwo
+    $pointThree = Resolve-SketchPointReference $sketch $payload.pointThree
+    $dimension = $sketch.DimensionConstraints.AddThreePointAngle($pointOne, $pointTwo, $pointThree, $textPoint, $driven)
+  }
+  'circle_radius' {
+    $circleIndex = [int]$payload.circleIndex
+    if ($circleIndex -lt 1 -or $circleIndex -gt $sketch.SketchCircles.Count) {
+      throw "El circle index $circleIndex no existe en el sketch '$([string]$sketch.Name)'."
+    }
+
+    $dimension = $sketch.DimensionConstraints.AddRadius($sketch.SketchCircles.Item($circleIndex), $textPoint, $driven)
+  }
+  'circle_diameter' {
+    $circleIndex = [int]$payload.circleIndex
+    if ($circleIndex -lt 1 -or $circleIndex -gt $sketch.SketchCircles.Count) {
+      throw "El circle index $circleIndex no existe en el sketch '$([string]$sketch.Name)'."
+    }
+
+    $dimension = $sketch.DimensionConstraints.AddDiameter($sketch.SketchCircles.Item($circleIndex), $textPoint, $driven)
+  }
+  'offset' {
+    $lineIndex = [int]$payload.lineIndex
+    if ($lineIndex -lt 1 -or $lineIndex -gt $sketch.SketchLines.Count) {
+      throw "El line index $lineIndex no existe en el sketch '$([string]$sketch.Name)'."
+    }
+
+    $entity = Resolve-SketchEntityReference $sketch $payload.entity
+    $linearDiameter = if ($null -eq $payload.linearDiameter) { $false } else { [bool]$payload.linearDiameter }
+    $dimension = $sketch.DimensionConstraints.AddOffset($sketch.SketchLines.Item($lineIndex), $entity, $textPoint, $linearDiameter, $driven)
+  }
+  'tangent_distance' {
+    $entityOne = Resolve-SketchEntityReference $sketch $payload.entityOne
+    $entityTwo = Resolve-SketchEntityReference $sketch $payload.entityTwo
+    $proximityPointOne = Convert-Point2dToCm $app $payload.proximityPointOne $units
+    $proximityPointTwo = Convert-Point2dToCm $app $payload.proximityPointTwo $units
+    $linearDiameter = if ($null -eq $payload.linearDiameter) { $false } else { [bool]$payload.linearDiameter }
+    $dimension = $sketch.DimensionConstraints.AddTangentDistance(
+      $entityOne,
+      $entityTwo,
+      $proximityPointOne,
+      $proximityPointTwo,
+      $textPoint,
+      $linearDiameter,
+      $driven
+    )
+  }
+  default {
+    throw "Dimension type no soportado: $([string]$payload.type)"
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  dimension = Get-SketchDimensionSummary $dimension ([int]$sketch.DimensionConstraints.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function addInventorSketchAngularDimension(
+  input: InventorSketchAngularDimensionInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    dimension: InventorSketchDimensionSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    dimension: InventorSketchDimensionSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$lineIndexOne = [int]$payload.lineIndexOne
+$lineIndexTwo = [int]$payload.lineIndexTwo
+
+if ($lineIndexOne -lt 1 -or $lineIndexOne -gt $sketch.SketchLines.Count) {
+  throw "El lineIndexOne $lineIndexOne no existe en el sketch '$([string]$sketch.Name)'."
+}
+if ($lineIndexTwo -lt 1 -or $lineIndexTwo -gt $sketch.SketchLines.Count) {
+  throw "El lineIndexTwo $lineIndexTwo no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$textPoint = Convert-Point2dToCm $app $payload.textPoint $units
+$driven = if ($null -eq $payload.driven) { $false } else { [bool]$payload.driven }
+$dimension = $sketch.DimensionConstraints.AddTwoLineAngle(
+  $sketch.SketchLines.Item($lineIndexOne),
+  $sketch.SketchLines.Item($lineIndexTwo),
+  $textPoint,
+  $driven
+)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  dimension = Get-SketchDimensionSummary $dimension ([int]$sketch.DimensionConstraints.Count)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function editInventorSketchDimension(
+  input: InventorSketchDimensionEditInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    dimension: InventorSketchDimensionSummary;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    dimension: InventorSketchDimensionSummary;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$dimensionIndex = [int]$payload.dimensionIndex
+
+if ($dimensionIndex -lt 1 -or $dimensionIndex -gt $sketch.DimensionConstraints.Count) {
+  throw "El dimension index $dimensionIndex no existe en el sketch '$([string]$sketch.Name)'."
+}
+
+$dimension = $sketch.DimensionConstraints.Item($dimensionIndex)
+if (($null -eq $payload.driven) -and [string]::IsNullOrWhiteSpace($payload.expression)) {
+  throw 'Debes indicar una expression o driven para editar la cota.'
+}
+if ($null -ne $payload.driven) {
+  $dimension.Driven = [bool]$payload.driven
+}
+if (-not [string]::IsNullOrWhiteSpace($payload.expression)) {
+  $dimension.Parameter.Expression = [string]$payload.expression
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  dimension = Get-SketchDimensionSummary $dimension $dimensionIndex
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function deleteInventorSketchDimensions(
+  input: InventorSketchDimensionDeleteInput,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    deletedDimensionCount: number;
+  }>
+> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    sketch: InventorSketchSummary;
+    deletedDimensionCount: number;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$dimensionIndices = @($payload.dimensionIndices | ForEach-Object { [int]$_ } | Sort-Object -Descending -Unique)
+
+if ($dimensionIndices.Count -eq 0) {
+  throw 'Debes indicar al menos un dimension index para borrar.'
+}
+
+foreach ($dimensionIndex in $dimensionIndices) {
+  if ($dimensionIndex -lt 1 -or $dimensionIndex -gt $sketch.DimensionConstraints.Count) {
+    throw "El dimension index $dimensionIndex no existe en el sketch '$([string]$sketch.Name)'."
+  }
+
+  $sketch.DimensionConstraints.Item($dimensionIndex).Delete()
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  deletedDimensionCount = [int]$dimensionIndices.Count
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function createInventorWorkPlaneOffset(
+  input: InventorWorkPlaneOffsetInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; workPlane: InventorWorkPlaneSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; workPlane: InventorWorkPlaneSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$basePlane = Resolve-WorkPlane $componentDefinition $payload.plane $payload.workPlaneName
+$workPlane = $componentDefinition.WorkPlanes.AddByPlaneAndOffset($basePlane, [string]$payload.offsetExpression)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $workPlane.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  workPlane = [ordered]@{
+    name = [string]$workPlane.Name
+    basePlaneName = [string]$basePlane.Name
+    offset = [string]$payload.offsetExpression
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function createInventorWorkPoint(
+  input: InventorWorkPointInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; workPoint: InventorWorkPointSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; workPoint: InventorWorkPointSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$workPoint = $componentDefinition.WorkPoints.AddFixed((Convert-PointToCm $app $payload.location $units))
+
+if (-not [string]::IsNullOrWhiteSpace($payload.pointName)) {
+  $workPoint.Name = [string]$payload.pointName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  workPoint = [ordered]@{
+    name = [string]$workPoint.Name
+    locationCm = @(
+      [double]$workPoint.Point.X,
+      [double]$workPoint.Point.Y,
+      [double]$workPoint.Point.Z
+    )
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function createInventorWorkAxis(
+  input: InventorWorkAxisInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; workAxis: InventorWorkAxisSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; workAxis: InventorWorkAxisSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$createdWorkPoints = @()
+
+if (($null -ne $payload.pointOne) -and ($null -ne $payload.pointTwo)) {
+  $pointOne = $componentDefinition.WorkPoints.AddFixed((Convert-PointToCm $app $payload.pointOne $units))
+  if (-not [string]::IsNullOrWhiteSpace($payload.pointOneWorkPointName)) {
+    $pointOne.Name = [string]$payload.pointOneWorkPointName
+  }
+
+  $pointTwo = $componentDefinition.WorkPoints.AddFixed((Convert-PointToCm $app $payload.pointTwo $units))
+  if (-not [string]::IsNullOrWhiteSpace($payload.pointTwoWorkPointName)) {
+    $pointTwo.Name = [string]$payload.pointTwoWorkPointName
+  }
+
+  $createdWorkPoints += [string]$pointOne.Name
+  $createdWorkPoints += [string]$pointTwo.Name
+} elseif ((-not [string]::IsNullOrWhiteSpace($payload.pointOneWorkPointName)) -and (-not [string]::IsNullOrWhiteSpace($payload.pointTwoWorkPointName))) {
+  $pointOne = Resolve-WorkPoint $componentDefinition ([string]$payload.pointOneWorkPointName)
+  $pointTwo = Resolve-WorkPoint $componentDefinition ([string]$payload.pointTwoWorkPointName)
+} else {
+  throw 'Debes indicar pointOne y pointTwo, o bien pointOneWorkPointName y pointTwoWorkPointName.'
+}
+
+$workAxis = $componentDefinition.WorkAxes.AddByTwoPoints($pointOne, $pointTwo)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.axisName)) {
+  $workAxis.Name = [string]$payload.axisName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  workAxis = [ordered]@{
+    name = [string]$workAxis.Name
+    pointOneName = [string]$pointOne.Name
+    pointTwoName = [string]$pointTwo.Name
+    createdWorkPoints = $createdWorkPoints
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function deleteInventorWorkPlane(
+  input: InventorNamedEntityDeleteInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; deletedWorkPlaneName: string }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; deletedWorkPlaneName: string }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$workPlane = Resolve-WorkPlane $componentDefinition '' ([string]$payload.name)
+
+if (Test-IsOriginWorkPlane $componentDefinition $workPlane) {
+  throw "No puedes borrar el work plane base '$([string]$workPlane.Name)'."
+}
+
+$deletedWorkPlaneName = [string]$workPlane.Name
+$workPlane.Delete()
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  deletedWorkPlaneName = $deletedWorkPlaneName
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function deleteInventorWorkAxis(
+  input: InventorNamedEntityDeleteInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; deletedWorkAxisName: string }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; deletedWorkAxisName: string }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$workAxis = Resolve-WorkAxis $componentDefinition ([string]$payload.name)
+
+if (Test-IsOriginWorkAxis $componentDefinition $workAxis) {
+  throw "No puedes borrar el work axis base '$([string]$workAxis.Name)'."
+}
+
+$deletedWorkAxisName = [string]$workAxis.Name
+$workAxis.Delete()
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  deletedWorkAxisName = $deletedWorkAxisName
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function deleteInventorWorkPoint(
+  input: InventorNamedEntityDeleteInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; deletedWorkPointName: string }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; deletedWorkPointName: string }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$workPoint = Resolve-WorkPoint $componentDefinition ([string]$payload.name)
+
+if (Test-IsOriginWorkPoint $componentDefinition $workPoint) {
+  throw "No puedes borrar el work point base '$([string]$workPoint.Name)'."
+}
+
+$deletedWorkPointName = [string]$workPoint.Name
+$workPoint.Delete()
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  deletedWorkPointName = $deletedWorkPointName
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function deleteInventorSketch(
+  input: InventorNamedEntityDeleteInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; deletedSketchName: string }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; deletedSketchName: string }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.name)
+$deletedSketchName = [string]$sketch.Name
+$sketch.Delete()
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  deletedSketchName = $deletedSketchName
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function extrudeInventorSketch(
+  input: InventorExtrudeInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorPartFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorPartFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+
+try {
+  $sketch = $componentDefinition.Sketches.Item([string]$payload.sketchName)
+} catch {
+  throw "No existe el sketch '$($payload.sketchName)'."
+}
+
+$profileIndex = if ($null -eq $payload.profileIndex) { 1 } else { [int]$payload.profileIndex }
+
+if ($sketch.Profiles.Count -ge $profileIndex) {
+  $profile = $sketch.Profiles.Item($profileIndex)
+} elseif ($profileIndex -eq 1) {
+  try {
+    $profile = $sketch.Profiles.AddForSolid()
+  } catch {
+    throw "No pude generar un perfil solido desde el sketch '$($payload.sketchName)'."
+  }
+} else {
+  throw "El sketch '$($payload.sketchName)' no tiene el profile index $profileIndex."
+}
+$operationLabel = if ([string]::IsNullOrWhiteSpace($payload.operation)) { 'new_body' } else { [string]$payload.operation }
+$directionLabel = if ([string]::IsNullOrWhiteSpace($payload.direction)) { 'positive' } else { [string]$payload.direction }
+$extrudeDefinition = $componentDefinition.Features.ExtrudeFeatures.CreateExtrudeDefinition(
+  $profile,
+  (Resolve-FeatureOperation $operationLabel)
+)
+$extrudeDefinition.SetDistanceExtent([string]$payload.distanceExpression, (Resolve-ExtentDirection $directionLabel))
+$feature = $componentDefinition.Features.ExtrudeFeatures.Add($extrudeDefinition)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    operation = $operationLabel
+    profileIndex = $profileIndex
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+    extent = [string]$payload.distanceExpression
+    direction = $directionLabel
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function revolveInventorSketch(
+  input: InventorRevolveInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorPartFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorPartFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+
+try {
+  $sketch = $componentDefinition.Sketches.Item([string]$payload.sketchName)
+} catch {
+  throw "No existe el sketch '$($payload.sketchName)'."
+}
+
+$profileIndex = if ($null -eq $payload.profileIndex) { 1 } else { [int]$payload.profileIndex }
+
+if ($sketch.Profiles.Count -ge $profileIndex) {
+  $profile = $sketch.Profiles.Item($profileIndex)
+} elseif ($profileIndex -eq 1) {
+  try {
+    $profile = $sketch.Profiles.AddForSolid()
+  } catch {
+    throw "No pude generar un perfil solido desde el sketch '$($payload.sketchName)'."
+  }
+} else {
+  throw "El sketch '$($payload.sketchName)' no tiene el profile index $profileIndex."
+}
+$axisName = if ([string]::IsNullOrWhiteSpace($payload.axis)) { 'z' } else { [string]$payload.axis }
+$directionLabel = if ([string]::IsNullOrWhiteSpace($payload.direction)) { 'positive' } else { [string]$payload.direction }
+$operationLabel = if ([string]::IsNullOrWhiteSpace($payload.operation)) { 'new_body' } else { [string]$payload.operation }
+$angleExpression = if ([string]::IsNullOrWhiteSpace($payload.angleExpression)) { '360 deg' } else { [string]$payload.angleExpression }
+$axis = Resolve-WorkAxis $componentDefinition $axisName
+$feature = $componentDefinition.Features.RevolveFeatures.AddByAngle(
+  $profile,
+  $axis,
+  $angleExpression,
+  (Resolve-ExtentDirection $directionLabel),
+  (Resolve-FeatureOperation $operationLabel)
+)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    operation = $operationLabel
+    profileIndex = $profileIndex
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+    extent = $angleExpression
+    direction = $directionLabel
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function inspectInventorActiveDocument(): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    propertySets: InventorPropertySetSummary[];
+    partDetails: InventorPartInspection | null;
+    assemblyDetails: InventorAssemblyInspection | null;
+    drawingDetails: InventorDrawingInspection | null;
+  }>
+> {
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    propertySets: InventorPropertySetSummary[];
+    partDetails: InventorPartInspection | null;
+    assemblyDetails: InventorAssemblyInspection | null;
+    drawingDetails: InventorDrawingInspection | null;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-ActiveDocumentRequired $app
+$partDetails = $null
+$assemblyDetails = $null
+$drawingDetails = $null
+
+switch ([int]$doc.DocumentType) {
+  12290 {
+    $componentDefinition = $doc.ComponentDefinition
+    $workPlanes = @()
+    $workAxes = @()
+    $workPoints = @()
+    $sketches = @()
+    $extrusions = @()
+    $revolutions = @()
+    $sweeps = @()
+    $lofts = @()
+    $ribs = @()
+    $holes = @()
+    $drafts = @()
+    $shells = @()
+    $fillets = @()
+    $chamfers = @()
+    $mirrors = @()
+    $combines = @()
+    $splits = @()
+    $coils = @()
+    $rectangularPatterns = @()
+    $circularPatterns = @()
+
+    foreach ($workPlane in $componentDefinition.WorkPlanes) {
+      $workPlanes += [ordered]@{ name = [string]$workPlane.Name }
+    }
+
+    foreach ($workAxis in $componentDefinition.WorkAxes) {
+      $workAxes += [ordered]@{ name = [string]$workAxis.Name }
+    }
+
+    foreach ($workPoint in $componentDefinition.WorkPoints) {
+      $workPoints += [ordered]@{ name = [string]$workPoint.Name }
+    }
+
+    foreach ($sketch in $componentDefinition.Sketches) {
+      $sketches += Get-SketchSummary $sketch
+    }
+
+    foreach ($feature in $componentDefinition.Features.ExtrudeFeatures) {
+      $extrusions += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.RevolveFeatures) {
+      $revolutions += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.SweepFeatures) {
+      $sweeps += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.LoftFeatures) {
+      $lofts += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.RibFeatures) {
+      $ribs += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.HoleFeatures) {
+      $holes += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.FaceDraftFeatures) {
+      $drafts += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.ShellFeatures) {
+      $shells += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.FilletFeatures) {
+      $fillets += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.ChamferFeatures) {
+      $chamfers += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.MirrorFeatures) {
+      $mirrors += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.CombineFeatures) {
+      $combines += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.SplitFeatures) {
+      $splits += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.CoilFeatures) {
+      $coils += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.RectangularPatternFeatures) {
+      $rectangularPatterns += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    foreach ($feature in $componentDefinition.Features.CircularPatternFeatures) {
+      $circularPatterns += [ordered]@{ name = [string]$feature.Name }
+    }
+
+    $partDetails = [ordered]@{
+      workPlanes = $workPlanes
+      workAxes = $workAxes
+      workPoints = $workPoints
+      sketches = $sketches
+      extrusions = $extrusions
+      revolutions = $revolutions
+      sweeps = $sweeps
+      lofts = $lofts
+      ribs = $ribs
+      holes = $holes
+      drafts = $drafts
+      shells = $shells
+      fillets = $fillets
+      chamfers = $chamfers
+      mirrors = $mirrors
+      combines = $combines
+      splits = $splits
+      coils = $coils
+      rectangularPatterns = $rectangularPatterns
+      circularPatterns = $circularPatterns
+      surfaceBodiesCount = [int]$componentDefinition.SurfaceBodies.Count
+      userParameters = Get-UserParametersSummary $doc
+    }
+  }
+  12291 {
+    $occurrences = @()
+    foreach ($occurrence in $doc.ComponentDefinition.Occurrences) {
+      $occurrences += Get-OccurrenceSummary $occurrence
+    }
+
+    $assemblyDetails = [ordered]@{
+      occurrences = $occurrences
+    }
+  }
+  12292 {
+    $sheets = @()
+    foreach ($sheet in $doc.Sheets) {
+      $drawingViews = @()
+      foreach ($view in $sheet.DrawingViews) {
+        $drawingViews += [ordered]@{
+          name = [string]$view.Name
+          scaleString = [string]$view.ScaleString
+        }
+      }
+
+      $sheets += [ordered]@{
+        name = [string]$sheet.Name
+        size = [string]$sheet.Size
+        drawingViews = $drawingViews
+      }
+    }
+
+    $drawingDetails = [ordered]@{
+      sheets = $sheets
+    }
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  propertySets = Get-PropertySetsSummary $doc
+  partDetails = $partDetails
+  assemblyDetails = $assemblyDetails
+  drawingDetails = $drawingDetails
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 14 -Compress))
+`, 180000);
+}
+
+export async function listInventorOccurrences(): Promise<
+  InventorCommandResult<{ document: InventorDocumentSummary; occurrences: InventorOccurrenceSummary[] }>
+> {
+  return runInventorJson<{ document: InventorDocumentSummary; occurrences: InventorOccurrenceSummary[] }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$occurrences = @()
+
+foreach ($occurrence in $doc.ComponentDefinition.Occurrences) {
+  $occurrences += Get-OccurrenceSummary $occurrence
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  occurrences = $occurrences
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function listInventorAssemblyRelationships(): Promise<
+  InventorCommandResult<InventorAssemblyRelationshipsSummary>
+> {
+  return runInventorJson<InventorAssemblyRelationshipsSummary>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$componentDefinition = $doc.ComponentDefinition
+$constraints = @()
+$joints = @()
+
+foreach ($constraint in $componentDefinition.Constraints) {
+  $constraints += Get-AssemblyConstraintSummary $constraint
+}
+
+foreach ($joint in $componentDefinition.Joints) {
+  $joints += Get-AssemblyJointSummary $joint
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  constraints = $constraints
+  joints = $joints
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function analyzeInventorInterference(
+  occurrenceNames?: string[],
+): Promise<InventorCommandResult<InventorAssemblyInterferenceReport>> {
+  const payload = JSON.stringify({
+    occurrenceNames: occurrenceNames ?? null,
+  });
+
+  return runInventorJson<InventorAssemblyInterferenceReport>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$selectedOccurrences = @()
+
+if ($null -ne $payload.occurrenceNames) {
+  foreach ($occurrenceName in $payload.occurrenceNames) {
+    $selectedOccurrences += Get-OccurrenceRequired $componentDefinition ([string]$occurrenceName)
+  }
+} else {
+  foreach ($occurrence in $componentDefinition.Occurrences) {
+    if (-not [bool]$occurrence.Suppressed) {
+      $selectedOccurrences += $occurrence
+    }
+  }
+}
+
+$interferences = Get-InterferenceSummaries $app $componentDefinition $selectedOccurrences
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  analyzedOccurrenceNames = @($selectedOccurrences | ForEach-Object { [string]$_.Name })
+  interferenceCount = [int]$interferences.Count
+  interferences = $interferences
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function getInventorOccurrenceDegreesOfFreedom(
+  occurrenceNames?: string[],
+): Promise<InventorCommandResult<InventorAssemblyDofReport>> {
+  const payload = JSON.stringify({
+    occurrenceNames: occurrenceNames ?? null,
+  });
+
+  return runInventorJson<InventorAssemblyDofReport>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$selectedOccurrences = @()
+
+if ($null -ne $payload.occurrenceNames) {
+  foreach ($occurrenceName in $payload.occurrenceNames) {
+    $selectedOccurrences += Get-OccurrenceRequired $componentDefinition ([string]$occurrenceName)
+  }
+} else {
+  foreach ($occurrence in $componentDefinition.Occurrences) {
+    if (-not [bool]$occurrence.Suppressed) {
+      $selectedOccurrences += $occurrence
+    }
+  }
+}
+
+$dofReports = @()
+foreach ($occurrence in $selectedOccurrences) {
+  $dofReports += Get-OccurrenceDofSummary $occurrence
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  analyzedOccurrenceNames = @($selectedOccurrences | ForEach-Object { [string]$_.Name })
+  occurrences = $dofReports
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function measureInventorMinimumDistance(
+  occurrenceOneName: string,
+  occurrenceTwoName: string,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; measurement: InventorMinimumDistanceSummary }>> {
+  const payload = JSON.stringify({
+    occurrenceOneName,
+    occurrenceTwoName,
+  });
+
+  return runInventorJson<{ document: InventorDocumentSummary; measurement: InventorMinimumDistanceSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$occurrenceOne = Get-OccurrenceRequired $componentDefinition ([string]$payload.occurrenceOneName)
+$occurrenceTwo = Get-OccurrenceRequired $componentDefinition ([string]$payload.occurrenceTwoName)
+$distance = $null
+$status = 'ok'
+$error = $null
+
+try {
+  $context = $null
+  $distance = [double]$app.MeasureTools.GetMinimumDistance(
+    $occurrenceOne,
+    $occurrenceTwo,
+    [Inventor.InferredTypeEnum]::kNoInference,
+    [Inventor.InferredTypeEnum]::kNoInference,
+    [ref]$context
+  )
+
+  if ($distance -le 0.0) {
+    $status = 'coincident_or_touching'
+  }
+} catch {
+  $status = 'error'
+  $error = $_.Exception.Message
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  measurement = [ordered]@{
+    occurrenceOne = [string]$occurrenceOne.Name
+    occurrenceTwo = [string]$occurrenceTwo.Name
+    distanceCm = $distance
+    status = $status
+    error = $error
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function validateInventorAssembly(
+  options?: { occurrenceNames?: string[]; minimumClearanceCm?: number | null },
+): Promise<InventorCommandResult<InventorAssemblyValidationReport>> {
+  const payload = JSON.stringify({
+    occurrenceNames: options?.occurrenceNames ?? null,
+    minimumClearanceCm: options?.minimumClearanceCm ?? null,
+  });
+
+  return runInventorJson<InventorAssemblyValidationReport>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$selectedOccurrences = @()
+
+if ($null -ne $payload.occurrenceNames) {
+  foreach ($occurrenceName in $payload.occurrenceNames) {
+    $selectedOccurrences += Get-OccurrenceRequired $componentDefinition ([string]$occurrenceName)
+  }
+} else {
+  foreach ($occurrence in $componentDefinition.Occurrences) {
+    if (-not [bool]$occurrence.Suppressed) {
+      $selectedOccurrences += $occurrence
+    }
+  }
+}
+
+$selectedNames = @($selectedOccurrences | ForEach-Object { [string]$_.Name })
+$selectedSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($name in $selectedNames) {
+  [void]$selectedSet.Add([string]$name)
+}
+
+$constraints = @()
+$joints = @()
+$relationshipCounts = @{}
+
+foreach ($occurrence in $selectedOccurrences) {
+  $relationshipCounts[[string]$occurrence.Name] = 0
+}
+
+foreach ($constraint in $componentDefinition.Constraints) {
+  $summary = Get-AssemblyConstraintSummary $constraint
+  $constraints += $summary
+
+  foreach ($occurrenceName in @($summary.occurrenceOne, $summary.occurrenceTwo)) {
+    if ($null -ne $occurrenceName -and $selectedSet.Contains([string]$occurrenceName)) {
+      $relationshipCounts[[string]$occurrenceName] = [int]$relationshipCounts[[string]$occurrenceName] + 1
+    }
+  }
+}
+
+foreach ($joint in $componentDefinition.Joints) {
+  $summary = Get-AssemblyJointSummary $joint
+  $joints += $summary
+
+  foreach ($occurrenceName in @($summary.occurrenceOne, $summary.occurrenceTwo)) {
+    if ($null -ne $occurrenceName -and $selectedSet.Contains([string]$occurrenceName)) {
+      $relationshipCounts[[string]$occurrenceName] = [int]$relationshipCounts[[string]$occurrenceName] + 1
+    }
+  }
+}
+
+$dofReports = @()
+$floatingOccurrences = @()
+$unconstrainedOccurrences = @()
+
+foreach ($occurrence in $selectedOccurrences) {
+  $dofSummary = Get-OccurrenceDofSummary $occurrence
+  $dofReports += $dofSummary
+
+  if (-not [bool]$occurrence.Grounded -and [bool]$dofSummary.hasAnyDegreesOfFreedom) {
+    $floatingOccurrences += [string]$occurrence.Name
+  }
+
+  if (-not [bool]$occurrence.Grounded -and [int]$relationshipCounts[[string]$occurrence.Name] -eq 0) {
+    $unconstrainedOccurrences += [string]$occurrence.Name
+  }
+}
+
+$interferences = Get-InterferenceSummaries $app $componentDefinition $selectedOccurrences
+$interferenceKeys = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($interference in $interferences) {
+  [void]$interferenceKeys.Add((Get-OccurrencePairKey ([string]$interference.occurrenceOne) ([string]$interference.occurrenceTwo)))
+}
+
+$nearMisses = @()
+$minimumClearanceCm = $null
+if ($null -ne $payload.minimumClearanceCm) {
+  $minimumClearanceCm = [double]$payload.minimumClearanceCm
+}
+
+if ($null -ne $minimumClearanceCm -and $minimumClearanceCm -gt 0) {
+  for ($i = 0; $i -lt $selectedOccurrences.Count; $i++) {
+    for ($j = $i + 1; $j -lt $selectedOccurrences.Count; $j++) {
+      $occurrenceOne = $selectedOccurrences[$i]
+      $occurrenceTwo = $selectedOccurrences[$j]
+      $pairKey = Get-OccurrencePairKey ([string]$occurrenceOne.Name) ([string]$occurrenceTwo.Name)
+      if ($interferenceKeys.Contains($pairKey)) {
+        continue
+      }
+
+      try {
+        $context = $null
+        $distance = [double]$app.MeasureTools.GetMinimumDistance(
+          $occurrenceOne,
+          $occurrenceTwo,
+          [Inventor.InferredTypeEnum]::kNoInference,
+          [Inventor.InferredTypeEnum]::kNoInference,
+          [ref]$context
+        )
+
+        if ($distance -gt 0.0 -and $distance -lt $minimumClearanceCm) {
+          $nearMisses += [ordered]@{
+            occurrenceOne = [string]$occurrenceOne.Name
+            occurrenceTwo = [string]$occurrenceTwo.Name
+            distanceCm = $distance
+            status = 'ok'
+            error = $null
+          }
+        }
+      } catch {
+        $nearMisses += [ordered]@{
+          occurrenceOne = [string]$occurrenceOne.Name
+          occurrenceTwo = [string]$occurrenceTwo.Name
+          distanceCm = $null
+          status = 'error'
+          error = $_.Exception.Message
+        }
+      }
+    }
+  }
+}
+
+$unhealthyConstraintNames = @($constraints | Where-Object { -not (Test-IsHealthyRelationship ([int]$_.healthStatusCode)) } | ForEach-Object { [string]$_.name })
+$unhealthyJointNames = @($joints | Where-Object { -not (Test-IsHealthyRelationship ([int]$_.healthStatusCode)) } | ForEach-Object { [string]$_.name })
+$warnings = @()
+
+if ($selectedOccurrences.Count -gt 0 -and (@($selectedOccurrences | Where-Object { [bool]$_.Grounded }).Count -eq 0)) {
+  $warnings += 'No hay ocurrencias grounded en el conjunto analizado.'
+}
+if (($constraints.Count + $joints.Count) -eq 0) {
+  $warnings += 'El ensamblaje no tiene constraints ni joints.'
+}
+if ($interferences.Count -gt 0) {
+  $warnings += 'Se detectaron interferencias entre componentes.'
+}
+if ($floatingOccurrences.Count -gt 0) {
+  $warnings += 'Hay ocurrencias con grados de libertad remanentes.'
+}
+if ($unconstrainedOccurrences.Count -gt 0) {
+  $warnings += 'Hay ocurrencias no grounded y sin relaciones de ensamblaje.'
+}
+if ($nearMisses.Count -gt 0) {
+  $warnings += 'Hay pares con clearance menor al umbral configurado.'
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  analyzedOccurrenceNames = $selectedNames
+  occurrenceCount = [int]$selectedOccurrences.Count
+  constraintsCount = [int]$constraints.Count
+  jointsCount = [int]$joints.Count
+  unhealthyConstraintNames = $unhealthyConstraintNames
+  unhealthyJointNames = $unhealthyJointNames
+  unconstrainedOccurrences = $unconstrainedOccurrences
+  floatingOccurrences = $floatingOccurrences
+  interferenceCount = [int]$interferences.Count
+  interferences = $interferences
+  dofReports = $dofReports
+  nearMisses = $nearMisses
+  minimumClearanceCm = $minimumClearanceCm
+  warnings = $warnings
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 14 -Compress))
+`, 180000);
+}
+
+export async function addInventorOccurrence(
+  input: InventorOccurrenceInsertInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; occurrence: InventorOccurrenceSummary }>> {
+  const resolvedComponentPath = resolveUserPath(input.componentPath);
+  const payload = JSON.stringify({
+    ...input,
+    componentPath: resolvedComponentPath,
+  });
+
+  return runInventorJson<{ document: InventorDocumentSummary; occurrence: InventorOccurrenceSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentPath = [string]$payload.componentPath
+
+if (-not (Test-Path -LiteralPath $componentPath)) {
+  throw "No existe el componente: $componentPath"
+}
+
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$translation = if ($null -eq $payload.translation) { @(0, 0, 0) } else { $payload.translation }
+$matrix = $app.TransientGeometry.CreateMatrix()
+$vector = Convert-VectorToCm $app $translation $units
+$matrix.SetTranslation($vector, $false)
+$occurrence = $doc.ComponentDefinition.Occurrences.Add($componentPath, $matrix)
+$occurrence.Grounded = if ($null -eq $payload.grounded) { $true } else { [bool]$payload.grounded }
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  occurrence = Get-OccurrenceSummary $occurrence
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function captureInventorViews(
+  input: InventorCaptureViewsInput,
+): Promise<InventorCommandResult<InventorCaptureViewsSummary>> {
+  const outputDir = resolveUserPath(input.outputDir);
+  await mkdir(outputDir, { recursive: true });
+
+  const payload = JSON.stringify({
+    outputDir,
+    views: input.views ?? FULL_INVENTOR_CAPTURE_VIEWS,
+    width: input.width ?? 1600,
+    height: input.height ?? 1200,
+    fit: input.fit ?? true,
+    perspective: input.perspective ?? false,
+  });
+
+  return runInventorJson<InventorCaptureViewsSummary>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-ActiveDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+
+if (([int]$doc.DocumentType -ne 12290) -and ([int]$doc.DocumentType -ne 12291)) {
+  throw 'La captura de vistas por ahora solo se soporta para piezas y ensamblajes.'
+}
+
+$view = $app.ActiveView
+$camera = $view.Camera
+$outputDir = [string]$payload.outputDir
+$width = [int]$payload.width
+$height = [int]$payload.height
+$fit = [bool]$payload.fit
+$perspective = [bool]$payload.perspective
+$capturedViews = @()
+
+foreach ($viewName in $payload.views) {
+  $safeViewName = ([string]$viewName).Replace(' ', '_').ToLowerInvariant()
+  $targetPath = Join-Path $outputDir ($safeViewName + '.bmp')
+  $camera.ViewOrientationType = Resolve-CaptureViewOrientation ([string]$viewName)
+  $camera.Perspective = $perspective
+  $camera.ApplyWithoutTransition()
+
+  if ($fit) {
+    $view.Fit($true)
+  } else {
+    $view.Update()
+  }
+
+  $view.SaveAsBitmap($targetPath, $width, $height)
+
+  $capturedViews += [ordered]@{
+    view = [string]$viewName
+    filePath = $targetPath
+    width = $width
+    height = $height
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  outputDir = $outputDir
+  width = $width
+  height = $height
+  fit = $fit
+  perspective = $perspective
+  capturedViews = $capturedViews
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function captureInventorSectionViews(
+  input: InventorCaptureSectionViewsInput,
+): Promise<InventorCommandResult<InventorCaptureSectionViewsSummary>> {
+  const outputDir = resolveUserPath(input.outputDir);
+  await mkdir(outputDir, { recursive: true });
+
+  const payload = JSON.stringify({
+    outputDir,
+    sectionType: input.sectionType ?? "half",
+    plane: input.plane ?? "xy",
+    workPlaneName: input.workPlaneName ?? null,
+    secondPlane: input.secondPlane ?? null,
+    secondWorkPlaneName: input.secondWorkPlaneName ?? null,
+    views: input.views ?? FULL_INVENTOR_CAPTURE_VIEWS,
+    width: input.width ?? 1600,
+    height: input.height ?? 1200,
+    fit: input.fit ?? true,
+    perspective: input.perspective ?? false,
+  });
+
+  return runInventorJson<InventorCaptureSectionViewsSummary>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-ActiveDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+
+if (([int]$doc.DocumentType -ne 12290) -and ([int]$doc.DocumentType -ne 12291)) {
+  throw 'La captura de secciones por ahora solo se soporta para piezas y ensamblajes.'
+}
+
+$componentDefinition = $doc.ComponentDefinition
+$representationsManager = $componentDefinition.RepresentationsManager
+$sectionType = [string]$payload.sectionType
+$sectionWorkPlane = Resolve-WorkPlane $componentDefinition ([string]$payload.plane) ([string]$payload.workPlaneName)
+$secondSectionWorkPlane = $null
+
+if (($sectionType -ne 'half') -and [string]::IsNullOrWhiteSpace([string]$payload.secondPlane) -and [string]::IsNullOrWhiteSpace([string]$payload.secondWorkPlaneName)) {
+  throw 'Para quarter o three_quarter debes indicar secondPlane o secondWorkPlaneName.'
+}
+
+if (-not [string]::IsNullOrWhiteSpace([string]$payload.secondPlane) -or -not [string]::IsNullOrWhiteSpace([string]$payload.secondWorkPlaneName)) {
+  $secondSectionWorkPlane = Resolve-WorkPlane $componentDefinition ([string]$payload.secondPlane) ([string]$payload.secondWorkPlaneName)
+}
+
+$view = $app.ActiveView
+$camera = $view.Camera
+$originalCamera = Get-CameraState $app $camera
+$originalDesignView = $representationsManager.ActiveDesignViewRepresentation
+$temporaryDesignView = $null
+$outputDir = [string]$payload.outputDir
+$width = [int]$payload.width
+$height = [int]$payload.height
+$fit = [bool]$payload.fit
+$perspective = [bool]$payload.perspective
+$capturedViews = @()
+
+try {
+  $temporaryDesignView = $representationsManager.DesignViewRepresentations.Add(
+    '__mcp_section_' + [Guid]::NewGuid().ToString('N'),
+    $false
+  )
+  $temporaryDesignView.Activate()
+  $temporaryDesignView.SetSectionView(
+    (Resolve-SectionViewType $sectionType),
+    $sectionWorkPlane.Plane,
+    $(if ($null -ne $secondSectionWorkPlane) { $secondSectionWorkPlane.Plane } else { $null })
+  )
+
+  foreach ($viewName in $payload.views) {
+    $safeViewName = ([string]$viewName).Replace(' ', '_').ToLowerInvariant()
+    $targetPath = Join-Path $outputDir ($safeViewName + '_section.bmp')
+    $camera.ViewOrientationType = Resolve-CaptureViewOrientation ([string]$viewName)
+    $camera.Perspective = $perspective
+    $camera.ApplyWithoutTransition()
+
+    if ($fit) {
+      $view.Fit($true)
+    } else {
+      $view.Update()
+    }
+
+    $view.SaveAsBitmap($targetPath, $width, $height)
+
+    $capturedViews += [ordered]@{
+      view = [string]$viewName
+      filePath = $targetPath
+      width = $width
+      height = $height
+    }
+  }
+} finally {
+  if ($null -ne $originalDesignView) {
+    $originalDesignView.Activate()
+  }
+  if ($null -ne $temporaryDesignView) {
+    try {
+      $temporaryDesignView.Delete()
+    } catch {
+    }
+  }
+  Restore-CameraState $camera $originalCamera
+  $view.Update()
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  outputDir = $outputDir
+  sectionType = $sectionType
+  sectionPlaneName = [string]$sectionWorkPlane.Name
+  secondSectionPlaneName = if ($null -ne $secondSectionWorkPlane) { [string]$secondSectionWorkPlane.Name } else { $null }
+  width = $width
+  height = $height
+  fit = $fit
+  perspective = $perspective
+  capturedViews = $capturedViews
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function validateInventorPart3d(options?: {
+  floatingBodyThresholdCm?: number;
+  tinyBodyVolumeRatio?: number;
+  outputDir?: string;
+  captureViews?: boolean;
+  captureSectionViews?: boolean;
+  sectionType?: InventorSectionViewType;
+  sectionPlane?: InventorSketchPlane;
+  sectionWorkPlaneName?: string;
+  secondSectionPlane?: InventorSketchPlane;
+  secondSectionWorkPlaneName?: string;
+}): Promise<InventorCommandResult<InventorPart3dValidationReport>> {
+  const floatingBodyThresholdCm = options?.floatingBodyThresholdCm ?? 0.02;
+  const tinyBodyVolumeRatio = options?.tinyBodyVolumeRatio ?? 0.02;
+
+  const analysis = await runInventorJson<{
+    document: InventorDocumentSummary;
+    bodyCount: number;
+    primaryBodyIndex: number | null;
+    floatingBodyIndices: number[];
+    suspiciousBodyIndices: number[];
+    bodies: InventorPartBodyValidationSummary[];
+    bodyDistances: InventorPartBodyDistanceSummary[];
+    warnings: string[];
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$componentDefinition = $doc.ComponentDefinition
+$bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+$bodyObjects = @{}
+$bodySummaries = @()
+$primaryBodyIndex = $null
+$primaryVolume = $null
+
+for ($i = 1; $i -le $bodyCount; $i++) {
+  $body = $componentDefinition.SurfaceBodies.Item($i)
+  $summary = Get-SurfaceBodyValidationSummary $body $i
+  $bodyObjects[$i] = $body
+  $bodySummaries += $summary
+
+  if ($null -ne $summary.volumeCm3) {
+    if ($null -eq $primaryVolume -or [double]$summary.volumeCm3 -gt [double]$primaryVolume) {
+      $primaryVolume = [double]$summary.volumeCm3
+      $primaryBodyIndex = $i
+    }
+  }
+}
+
+if ($null -eq $primaryBodyIndex -and $bodyCount -gt 0) {
+  $primaryBodyIndex = 1
+}
+
+$bodyDistances = @()
+$distanceToPrimary = @{}
+$distanceStatusToPrimary = @{}
+$distanceErrorToPrimary = @{}
+
+for ($i = 1; $i -le $bodyCount; $i++) {
+  if ($i -eq $primaryBodyIndex) {
+    continue
+  }
+
+  $distanceToPrimary[$i] = $null
+  $distanceStatusToPrimary[$i] = $null
+  $distanceErrorToPrimary[$i] = $null
+}
+
+for ($i = 1; $i -le $bodyCount; $i++) {
+  for ($j = $i + 1; $j -le $bodyCount; $j++) {
+    $distance = $null
+    $status = 'ok'
+    $error = $null
+
+    try {
+      $context = $null
+      $distance = [double]$app.MeasureTools.GetMinimumDistance(
+        $bodyObjects[$i],
+        $bodyObjects[$j],
+        [Inventor.InferredTypeEnum]::kNoInference,
+        [Inventor.InferredTypeEnum]::kNoInference,
+        [ref]$context
+      )
+
+      if ($distance -le 0.0) {
+        $status = 'touching_or_overlapping'
+      }
+    } catch {
+      $status = 'error'
+      $error = $_.Exception.Message
+    }
+
+    $bodyDistances += [ordered]@{
+      bodyOneIndex = $i
+      bodyTwoIndex = $j
+      distanceCm = $distance
+      status = $status
+      error = $error
+    }
+
+    if ($null -ne $primaryBodyIndex) {
+      if ($i -eq $primaryBodyIndex) {
+        $distanceToPrimary[$j] = $distance
+        $distanceStatusToPrimary[$j] = $status
+        $distanceErrorToPrimary[$j] = $error
+      } elseif ($j -eq $primaryBodyIndex) {
+        $distanceToPrimary[$i] = $distance
+        $distanceStatusToPrimary[$i] = $status
+        $distanceErrorToPrimary[$i] = $error
+      }
+    }
+  }
+}
+
+$bodies = @()
+$floatingBodyIndices = @()
+$suspiciousBodyIndices = @()
+$warnings = @()
+
+if ($bodyCount -gt 1) {
+  $warnings += "La pieza tiene $bodyCount bodies solidos."
+}
+
+foreach ($bodySummary in $bodySummaries) {
+  $index = [int]$bodySummary.index
+  $volumeRatio = $null
+  if ($null -ne $primaryVolume -and $null -ne $bodySummary.volumeCm3 -and [double]$primaryVolume -gt 0.0) {
+    $volumeRatio = [double]$bodySummary.volumeCm3 / [double]$primaryVolume
+  }
+
+  $distanceToPrimaryCm = if ($index -eq $primaryBodyIndex) { $null } else { $distanceToPrimary[$index] }
+  $distanceStatus = if ($index -eq $primaryBodyIndex) { 'primary' } else { $distanceStatusToPrimary[$index] }
+  $reasons = @()
+
+  if ($bodyCount -gt 1 -and $index -ne $primaryBodyIndex) {
+    $reasons += 'secondary_body'
+  }
+
+  if ($null -ne $volumeRatio -and $volumeRatio -lt ${tinyBodyVolumeRatio}) {
+    $reasons += 'small_body_ratio'
+  }
+
+  if ($index -ne $primaryBodyIndex) {
+    if ($distanceStatus -eq 'ok' -and $null -ne $distanceToPrimaryCm -and $distanceToPrimaryCm -gt ${floatingBodyThresholdCm}) {
+      $reasons += 'separated_from_primary'
+      $floatingBodyIndices += $index
+    } elseif ($distanceStatus -eq 'touching_or_overlapping') {
+      $reasons += 'touching_but_separate_body'
+    } elseif ($distanceStatus -eq 'error') {
+      $reasons += 'distance_measure_failed'
+    }
+  }
+
+  if ($reasons.Count -gt 0) {
+    $suspiciousBodyIndices += $index
+  }
+
+  $bodies += [ordered]@{
+    index = $index
+    faceCount = [int]$bodySummary.faceCount
+    edgeCount = [int]$bodySummary.edgeCount
+    vertexCount = [int]$bodySummary.vertexCount
+    volumeCm3 = $bodySummary.volumeCm3
+    rangeBox = $bodySummary.rangeBox
+    preciseRangeBox = $bodySummary.preciseRangeBox
+    orientedMinimumRangeBox = $bodySummary.orientedMinimumRangeBox
+    volumeRatioToPrimary = $volumeRatio
+    distanceToPrimaryCm = $distanceToPrimaryCm
+    distanceToPrimaryStatus = $distanceStatus
+    suspiciousReasons = $reasons
+  }
+}
+
+if ($floatingBodyIndices.Count -gt 0) {
+  $warnings += 'Hay bodies separados del cuerpo principal.'
+}
+if ($suspiciousBodyIndices.Count -gt 0) {
+  $warnings += 'Se detectaron bodies sospechosos por tamano, separacion o continuidad.'
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  bodyCount = $bodyCount
+  primaryBodyIndex = $primaryBodyIndex
+  floatingBodyIndices = $floatingBodyIndices
+  suspiciousBodyIndices = $suspiciousBodyIndices
+  bodies = $bodies
+  bodyDistances = $bodyDistances
+  warnings = $warnings
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 14 -Compress))
+`, 180000);
+
+  let outputDir: string | null = null;
+  let capturedViews: InventorCapturedViewSummary[] = [];
+  let capturedSectionViews: InventorCapturedViewSummary[] = [];
+  let stdout = analysis.stdout;
+  let stderr = analysis.stderr;
+
+  if (options?.outputDir) {
+    outputDir = resolveUserPath(options.outputDir);
+    await mkdir(outputDir, { recursive: true });
+  }
+
+  if (outputDir && options?.captureViews) {
+    const viewResult = await captureInventorViews({
+      outputDir: path.join(outputDir, "views"),
+      views: FULL_INVENTOR_CAPTURE_VIEWS,
+      width: 1600,
+      height: 1200,
+      fit: true,
+      perspective: false,
+    });
+    capturedViews = viewResult.result.capturedViews;
+    stdout += `\n${viewResult.stdout}`;
+    stderr += `\n${viewResult.stderr}`;
+  }
+
+  if (outputDir && options?.captureSectionViews) {
+    const sectionResult = await captureInventorSectionViews({
+      outputDir: path.join(outputDir, "sections"),
+      sectionType: options.sectionType ?? "half",
+      plane: options.sectionPlane ?? "xy",
+      workPlaneName: options.sectionWorkPlaneName,
+      secondPlane: options.secondSectionPlane,
+      secondWorkPlaneName: options.secondSectionWorkPlaneName,
+      views: FULL_INVENTOR_CAPTURE_VIEWS,
+      width: 1600,
+      height: 1200,
+      fit: true,
+      perspective: false,
+    });
+    capturedSectionViews = sectionResult.result.capturedViews;
+    stdout += `\n${sectionResult.stdout}`;
+    stderr += `\n${sectionResult.stderr}`;
+  }
+
+  return {
+    stdout,
+    stderr,
+    result: {
+      ...analysis.result,
+      outputDir,
+      capturedViews,
+      capturedSectionViews,
+    },
+  };
+}
+
+export async function reviewInventorPart3d(options?: {
+  floatingBodyThresholdCm?: number;
+  tinyBodyVolumeRatio?: number;
+  outputDir?: string;
+  captureViews?: boolean;
+  captureSectionViews?: boolean;
+  sectionType?: InventorSectionViewType;
+  sectionPlane?: InventorSketchPlane;
+  sectionWorkPlaneName?: string;
+  secondSectionPlane?: InventorSketchPlane;
+  secondSectionWorkPlaneName?: string;
+}): Promise<InventorCommandResult<InventorPart3dReviewReport>> {
+  const validation = await validateInventorPart3d({
+    floatingBodyThresholdCm: options?.floatingBodyThresholdCm,
+    tinyBodyVolumeRatio: options?.tinyBodyVolumeRatio,
+    outputDir: options?.outputDir,
+    captureViews: options?.captureViews ?? true,
+    captureSectionViews: options?.captureSectionViews ?? true,
+    sectionType: options?.sectionType,
+    sectionPlane: options?.sectionPlane,
+    sectionWorkPlaneName: options?.sectionWorkPlaneName,
+    secondSectionPlane: options?.secondSectionPlane,
+    secondSectionWorkPlaneName: options?.secondSectionWorkPlaneName,
+  });
+
+  const findings: InventorPart3dReviewFinding[] = [];
+  const recommendedNextSteps = new Set<string>();
+  const { result } = validation;
+
+  if (result.bodyCount > 1) {
+    findings.push({
+      severity: result.floatingBodyIndices.length > 0 ? "critical" : "warning",
+      kind: "multiple_bodies",
+      bodyIndex: null,
+      message: `La pieza tiene ${result.bodyCount} bodies solidos; una pieza final normalmente deberia terminar como un unico body salvo casos intencionales.`,
+      suggestedAction: "Revisa si falta un join/combine, si algun perfil quedo desconectado o si hay geometria residual no deseada.",
+    });
+    recommendedNextSteps.add("Revisar si los bodies secundarios deben unirse al cuerpo principal.");
+  }
+
+  for (const body of result.bodies) {
+    for (const reason of body.suspiciousReasons) {
+      if (reason === "separated_from_primary") {
+        findings.push({
+          severity: "critical",
+          kind: "floating_body",
+          bodyIndex: body.index,
+          message: `El body ${body.index} esta separado del cuerpo principal a ${body.distanceToPrimaryCm ?? 0} cm.`,
+          suggestedAction: "Inspecciona el sketch o feature que lo genero; suele indicar geometria flotante o continuidad rota.",
+        });
+        recommendedNextSteps.add(`Inspeccionar el body ${body.index} y la feature que lo genero.`);
+      } else if (reason === "small_body_ratio") {
+        findings.push({
+          severity: "warning",
+          kind: "small_body",
+          bodyIndex: body.index,
+          message: `El body ${body.index} es muy pequeno respecto del principal (ratio ${body.volumeRatioToPrimary ?? 0}).`,
+          suggestedAction: "Verifica si es un resto geometrico no deseado o una pieza incompleta.",
+        });
+      } else if (reason === "touching_but_separate_body") {
+        findings.push({
+          severity: "warning",
+          kind: "touching_separate_body",
+          bodyIndex: body.index,
+          message: `El body ${body.index} toca o se solapa con el principal pero sigue siendo un body separado.`,
+          suggestedAction: "Revisa si falta una operacion join/combine o si existen superficies coincidentes sin union real.",
+        });
+      } else if (reason === "distance_measure_failed") {
+        findings.push({
+          severity: "warning",
+          kind: "distance_measure_failed",
+          bodyIndex: body.index,
+          message: `No pude medir correctamente la distancia del body ${body.index} al cuerpo principal.`,
+          suggestedAction: "Revisa manualmente este body y considera generar cortes para inspeccionarlo.",
+        });
+      }
+    }
+  }
+
+  if (result.capturedSectionViews.length > 0) {
+    findings.push({
+      severity: "info",
+      kind: "visual_review_required",
+      bodyIndex: null,
+      message: `Se generaron ${result.capturedSectionViews.length} vistas de seccion para revisar continuidad interna, pasadores, roscas y huecos.`,
+      suggestedAction: "Usa estas secciones para revisar extremos cortados, volumen faltante y conexiones internas.",
+    });
+    recommendedNextSteps.add("Revisar visualmente las capturas de seccion.");
+  } else if (result.outputDir) {
+    recommendedNextSteps.add("Generar capturas de seccion si la pieza tiene logica interna dificil de ver desde afuera.");
+  }
+
+  if (result.capturedViews.length > 0) {
+    recommendedNextSteps.add("Revisar las vistas exteriores para detectar siluetas o proporciones incoherentes.");
+  }
+
+  if (findings.length === 0) {
+    findings.push({
+      severity: "info",
+      kind: "no_issues_detected",
+      bodyIndex: null,
+      message: "No se detectaron inconsistencias 3D evidentes con las heuristicas actuales.",
+      suggestedAction: "Si la pieza tiene mecanismos internos o detalles delicados, revisa tambien las secciones generadas.",
+    });
+  }
+
+  const criticalCount = findings.filter((finding) => finding.severity === "critical").length;
+  const warningCount = findings.filter((finding) => finding.severity === "warning").length;
+  const summary =
+    criticalCount > 0
+      ? `Revision 3D con ${criticalCount} hallazgos criticos y ${warningCount} advertencias.`
+      : warningCount > 0
+        ? `Revision 3D con ${warningCount} advertencias y sin hallazgos criticos.`
+        : "Revision 3D sin hallazgos evidentes con las heuristicas actuales.";
+
+  return {
+    stdout: validation.stdout,
+    stderr: validation.stderr,
+    result: {
+      document: result.document,
+      summary,
+      findings,
+      recommendedNextSteps: Array.from(recommendedNextSteps),
+      validation: result,
+    },
+  };
+}
+
+const INVENTOR_PART_3D_MULTIMODAL_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    summary: { type: "string" },
+    overallRisk: {
+      type: "string",
+      enum: ["low", "medium", "high"],
+    },
+    referenceFit: {
+      type: "string",
+      enum: ["high", "medium", "low", "not_provided"],
+    },
+    referenceDeviations: {
+      type: "array",
+      items: { type: "string" },
+    },
+    implementationGaps: {
+      type: "array",
+      items: { type: "string" },
+    },
+    visualFindings: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          severity: {
+            type: "string",
+            enum: ["info", "warning", "critical"],
+          },
+          confidence: {
+            type: "string",
+            enum: ["low", "medium", "high"],
+          },
+          title: { type: "string" },
+          evidence: { type: "string" },
+          recommendation: {
+            anyOf: [{ type: "string" }, { type: "null" }],
+          },
+        },
+        required: ["severity", "confidence", "title", "evidence", "recommendation"],
+      },
+    },
+    possibleImprovements: {
+      type: "array",
+      items: { type: "string" },
+    },
+    uncertaintyNotes: {
+      type: "array",
+      items: { type: "string" },
+    },
+  },
+  required: [
+    "summary",
+    "overallRisk",
+    "referenceFit",
+    "referenceDeviations",
+    "implementationGaps",
+    "visualFindings",
+    "possibleImprovements",
+    "uncertaintyNotes",
+  ],
+} as const;
+
+type InventorReviewImageDescriptor = {
+  kind: "exterior" | "section";
+  capture: InventorCapturedViewSummary;
+};
+
+function buildInventorPart3dHeuristicContext(review: InventorPart3dReviewReport): string {
+  const lines = [
+    `Documento: ${review.document.name}`,
+    `Resumen heuristico: ${review.summary}`,
+    `Bodies detectados: ${review.validation.bodyCount}`,
+    `Bodies flotantes: ${review.validation.floatingBodyIndices.length > 0 ? review.validation.floatingBodyIndices.join(", ") : "ninguno"}`,
+    `Bodies sospechosos: ${review.validation.suspiciousBodyIndices.length > 0 ? review.validation.suspiciousBodyIndices.join(", ") : "ninguno"}`,
+    `Advertencias geometricas: ${review.validation.warnings.length > 0 ? review.validation.warnings.join(" | ") : "ninguna"}`,
+    "Hallazgos heurísticos:",
+  ];
+
+  if (review.findings.length === 0) {
+    lines.push("- ninguno");
+  } else {
+    for (const finding of review.findings) {
+      lines.push(`- [${finding.severity}] ${finding.kind}: ${finding.message}`);
+    }
+  }
+
+  lines.push("Proximos pasos heurísticos:");
+  if (review.recommendedNextSteps.length === 0) {
+    lines.push("- ninguno");
+  } else {
+    for (const step of review.recommendedNextSteps) {
+      lines.push(`- ${step}`);
+    }
+  }
+
+  return lines.join("\n");
+}
+
+function buildInventorPart3dReferenceContext(
+  referenceImagePaths?: string[],
+  referenceImageUrls?: string[],
+): string {
+  const lines = ["Referencias visuales:"];
+  const localPaths = referenceImagePaths?.map((value) => value.trim()).filter(Boolean) ?? [];
+  const urls = referenceImageUrls?.map((value) => value.trim()).filter(Boolean) ?? [];
+
+  if (localPaths.length === 0 && urls.length === 0) {
+    lines.push("- no se proporcionaron referencias visuales externas");
+    return lines.join("\n");
+  }
+
+  for (const localPath of localPaths) {
+    lines.push(`- path local: ${localPath}`);
+  }
+  for (const url of urls) {
+    lines.push(`- url: ${url}`);
+  }
+
+  return lines.join("\n");
+}
+
+function buildInventorPart3dMultimodalInstructions(
+  reviewFocus?: string,
+  hasReferences = false,
+): string {
+  const focusLine = reviewFocus?.trim()
+    ? `Foco adicional del usuario: ${reviewFocus.trim()}`
+    : "Foco adicional del usuario: revision general de inconsistencias o mejoras posibles.";
+  const referenceLine = hasReferences
+    ? "Tambien recibiras imagenes de referencia externas. Compara el modelo contra esas referencias y reporta si la forma, el detalle, la proporcion o el lenguaje visual no coinciden. Si el texto dice que se hizo algo pero no se ve reflejado, incluyelo en implementationGaps."
+    : "No hay referencias externas; enfocate en coherencia geometrica, calidad visual y ejecucion de detalle.";
+
+  return [
+    "Eres un revisor CAD 3D especializado en diagnosticar piezas de Autodesk Inventor a partir de vistas exteriores y cortes de seccion.",
+    "Evalua coherencia volumetrica, continuidad interna, material faltante o sobrante, elementos incompletos, extremos que parecen flotar, espesores dudosos, huecos inesperados, desalineaciones, simetrias rotas y mejoras geometricas evidentes.",
+    "Cuando el objeto tenga identidad reconocible, tambien evalua si realmente parece ese objeto y no una version generica o pobremente resuelta.",
+    "No asumas que algo esta correcto solo porque de frente parece plausible. Si una conclusion es incierta, dilo explicitamente en uncertaintyNotes.",
+    "Usa el contexto heuristico como apoyo, pero prioriza la evidencia visible en las imagenes.",
+    referenceLine,
+    "Responde solo con JSON valido que respete el schema solicitado y redacta todo en espanol.",
+    focusLine,
+  ].join("\n");
+}
+
+function buildInventorPart3dCombinedNextSteps(
+  heuristicReview: InventorPart3dReviewReport,
+  multimodalReview: InventorPart3dMultimodalVisualReview,
+): string[] {
+  const steps = new Set<string>(heuristicReview.recommendedNextSteps);
+
+  for (const finding of multimodalReview.visualFindings) {
+    if (finding.recommendation) {
+      steps.add(finding.recommendation);
+    }
+  }
+
+  for (const improvement of multimodalReview.possibleImprovements) {
+    steps.add(improvement);
+  }
+  for (const deviation of multimodalReview.referenceDeviations) {
+    steps.add(`Corregir desvio respecto de referencia: ${deviation}`);
+  }
+  for (const gap of multimodalReview.implementationGaps) {
+    steps.add(`Hacer visible en la geometria lo prometido: ${gap}`);
+  }
+
+  return Array.from(steps);
+}
+
+function getInventorPartDesignInspectionSnapshot(partDetails: InventorPartInspection): InventorPartDesignInspectionSnapshot {
+  const featureCount =
+    partDetails.extrusions.length +
+    partDetails.revolutions.length +
+    partDetails.sweeps.length +
+    partDetails.lofts.length +
+    partDetails.ribs.length +
+    partDetails.holes.length +
+    partDetails.drafts.length +
+    partDetails.shells.length +
+    partDetails.fillets.length +
+    partDetails.chamfers.length +
+    partDetails.mirrors.length +
+    partDetails.combines.length +
+    partDetails.splits.length +
+    partDetails.coils.length +
+    partDetails.rectangularPatterns.length +
+    partDetails.circularPatterns.length;
+
+  return {
+    sketchCount: partDetails.sketches.length,
+    featureCount,
+    surfaceBodiesCount: partDetails.surfaceBodiesCount,
+    userParameterCount: partDetails.userParameters.length,
+    namedWorkFeatureCount: partDetails.workPlanes.length + partDetails.workAxes.length + partDetails.workPoints.length,
+  };
+}
+
+function buildInventorDesignWithReviewSummary(
+  decision: InventorDesignReviewDecision,
+  stageDescription: string | null,
+  blockingReasons: string[],
+  cautionReasons: string[],
+  multimodalStatus: InventorDesignReviewMultimodalStatus,
+): string {
+  const stageText = stageDescription ? ` para ${stageDescription}` : "";
+  const blockingCount = blockingReasons.length;
+  const cautionCount = cautionReasons.length;
+  const multimodalText =
+    multimodalStatus === "used"
+      ? "con auditoria multimodal"
+      : multimodalStatus === "skipped"
+        ? "sin auditoria multimodal"
+        : "con auditoria multimodal no completada";
+
+  if (decision === "blocked") {
+    return `Checkpoint${stageText}: bloqueado (${blockingCount} hallazgos criticos, ${cautionCount} advertencias) ${multimodalText}.`;
+  }
+
+  if (decision === "needs_revision") {
+    return `Checkpoint${stageText}: requiere correccion antes de seguir (${cautionCount} advertencias) ${multimodalText}.`;
+  }
+
+  return `Checkpoint${stageText}: listo para continuar ${multimodalText}.`;
+}
+
+function dedupeStrings(values: Array<string | null | undefined>): string[] {
+  return Array.from(new Set(values.map((value) => value?.trim()).filter((value): value is string => Boolean(value))));
+}
+
+function selectInventorReviewCaptures(
+  captures: InventorReviewImageDescriptor[],
+  maxImages: number,
+  preferExterior = false,
+): InventorReviewImageDescriptor[] {
+  if (captures.length <= maxImages) {
+    return captures;
+  }
+
+  const exteriors = captures.filter((capture) => capture.kind === "exterior");
+  const sections = captures.filter((capture) => capture.kind === "section");
+
+  if (sections.length === 0 || preferExterior) {
+    const primary = preferExterior ? exteriors : captures;
+    const secondary = preferExterior ? sections : [];
+    return [...primary.slice(0, maxImages), ...secondary].slice(0, maxImages);
+  }
+
+  const sectionBudget = Math.min(sections.length, Math.max(2, Math.floor(maxImages / 3)));
+  const exteriorBudget = Math.min(exteriors.length, maxImages - sectionBudget);
+  const selected = [
+    ...exteriors.slice(0, exteriorBudget),
+    ...sections.slice(0, sectionBudget),
+  ];
+
+  if (selected.length < maxImages) {
+    const remainder = captures.filter((capture) => !selected.includes(capture));
+    selected.push(...remainder.slice(0, maxImages - selected.length));
+  }
+
+  return selected.slice(0, maxImages);
+}
+
+export async function multimodalReviewInventorPart3d(options?: {
+  floatingBodyThresholdCm?: number;
+  tinyBodyVolumeRatio?: number;
+  outputDir?: string;
+  captureViews?: boolean;
+  captureSectionViews?: boolean;
+  sectionType?: InventorSectionViewType;
+  sectionPlane?: InventorSketchPlane;
+  sectionWorkPlaneName?: string;
+  secondSectionPlane?: InventorSketchPlane;
+  secondSectionWorkPlaneName?: string;
+  reviewFocus?: string;
+  referenceImagePaths?: string[];
+  referenceImageUrls?: string[];
+  model?: string;
+  maxImages?: number;
+  maxOutputTokens?: number;
+}): Promise<InventorCommandResult<InventorPart3dMultimodalReviewReport>> {
+  const outputDir = options?.outputDir
+    ? resolveUserPath(options.outputDir)
+    : await mkdtemp(path.join(os.tmpdir(), "mcp-codex-inventor-multimodal-"));
+  await mkdir(outputDir, { recursive: true });
+
+  const heuristicReview = await reviewInventorPart3d({
+    floatingBodyThresholdCm: options?.floatingBodyThresholdCm,
+    tinyBodyVolumeRatio: options?.tinyBodyVolumeRatio,
+    outputDir,
+    captureViews: options?.captureViews ?? true,
+    captureSectionViews: options?.captureSectionViews ?? true,
+    sectionType: options?.sectionType,
+    sectionPlane: options?.sectionPlane,
+    sectionWorkPlaneName: options?.sectionWorkPlaneName,
+    secondSectionPlane: options?.secondSectionPlane,
+    secondSectionWorkPlaneName: options?.secondSectionWorkPlaneName,
+  });
+
+  const captures: InventorReviewImageDescriptor[] = [
+    ...heuristicReview.result.validation.capturedViews.map((capture) => ({ kind: "exterior" as const, capture })),
+    ...heuristicReview.result.validation.capturedSectionViews.map((capture) => ({ kind: "section" as const, capture })),
+  ];
+
+  if (captures.length === 0) {
+    throw new Error(
+      "La revision multimodal requiere imagenes. Activa captureViews o captureSectionViews para generar evidencia visual.",
+    );
+  }
+
+  const maxImages = Math.max(1, options?.maxImages ?? 12);
+  const selectedCaptures = selectInventorReviewCaptures(
+    captures,
+    maxImages,
+    ((options?.referenceImagePaths?.length ?? 0) + (options?.referenceImageUrls?.length ?? 0)) > 0,
+  );
+  const preparedImageDir = path.join(outputDir, "multimodal");
+  const preparedReferenceDir = path.join(outputDir, "references");
+  await mkdir(preparedImageDir, { recursive: true });
+  await mkdir(preparedReferenceDir, { recursive: true });
+
+  const preparedImages: InventorPart3dMultimodalPreparedImage[] = [];
+  const referenceImages: InventorPart3dMultimodalReferenceImage[] = [];
+  const multimodalContent: Array<{ type: "input_text"; text: string } | { type: "input_image"; image_url: string }> = [
+    {
+      type: "input_text",
+      text: [
+        "Analiza esta pieza de Inventor usando las imagenes adjuntas.",
+        buildInventorPart3dHeuristicContext(heuristicReview.result),
+        buildInventorPart3dReferenceContext(options?.referenceImagePaths, options?.referenceImageUrls),
+      ].join("\n\n"),
+    },
+  ];
+
+  for (const image of selectedCaptures) {
+    const preparedImage = await prepareImageForOpenAi(image.capture.filePath, {
+      outputDir: preparedImageDir,
+    });
+
+    preparedImages.push({
+      kind: image.kind,
+      view: image.capture.view,
+      originalFilePath: preparedImage.originalFilePath,
+      preparedFilePath: preparedImage.preparedFilePath,
+      mediaType: preparedImage.mediaType,
+      width: image.capture.width,
+      height: image.capture.height,
+    });
+
+    multimodalContent.push({
+      type: "input_text",
+      text: `Imagen ${preparedImages.length}: tipo=${image.kind}; vista=${image.capture.view}; archivo=${path.basename(preparedImage.preparedFilePath)}`,
+    });
+    multimodalContent.push(await buildInputImageItem(preparedImage));
+  }
+
+  const referenceSources = [
+    ...(options?.referenceImagePaths ?? []),
+    ...(options?.referenceImageUrls ?? []),
+  ];
+
+  if (referenceSources.length > 0) {
+    multimodalContent.push({
+      type: "input_text",
+      text: "A partir de aqui vienen imagenes de referencia externas. Comparalas contra el modelo y reporta desajustes de forma, detalle, proporcion, estilo o elementos prometidos que no esten realmente implementados.",
+    });
+
+    for (const [index, source] of referenceSources.entries()) {
+      const preparedReference = await prepareReferenceImageForOpenAi(source, {
+        outputDir: preparedReferenceDir,
+        fileStem: `reference_${index + 1}`,
+      });
+
+      referenceImages.push({
+        source: preparedReference.source,
+        sourceType: preparedReference.sourceType,
+        originalFilePath: preparedReference.originalFilePath,
+        preparedFilePath: preparedReference.preparedFilePath,
+        mediaType: preparedReference.mediaType,
+      });
+
+      multimodalContent.push({
+        type: "input_text",
+        text: `Referencia ${referenceImages.length}: fuente=${preparedReference.sourceType}; archivo=${path.basename(preparedReference.preparedFilePath)}`,
+      });
+      multimodalContent.push(await buildInputImageItem(preparedReference));
+    }
+  }
+
+  const openAiReview = await createStructuredOpenAiResponse<InventorPart3dMultimodalVisualReview>({
+    model: options?.model ?? getDefaultMultimodalModel(),
+    instructions: buildInventorPart3dMultimodalInstructions(options?.reviewFocus, referenceImages.length > 0),
+    input: [
+      {
+        role: "user",
+        content: multimodalContent,
+      },
+    ],
+    schemaName: "inventor_part_3d_multimodal_review",
+    schema: INVENTOR_PART_3D_MULTIMODAL_SCHEMA,
+    maxOutputTokens: options?.maxOutputTokens ?? 1800,
+    timeoutMs: 180000,
+  });
+
+  const combinedRecommendedNextSteps = buildInventorPart3dCombinedNextSteps(
+    heuristicReview.result,
+    openAiReview.parsed,
+  );
+
+  return {
+    stdout: heuristicReview.stdout,
+    stderr: heuristicReview.stderr,
+    result: {
+      document: heuristicReview.result.document,
+      model: openAiReview.model,
+      reviewFocus: options?.reviewFocus?.trim() || null,
+      outputDir,
+      preparedImages,
+      referenceImages,
+      heuristicReview: heuristicReview.result,
+      multimodalReview: openAiReview.parsed,
+      combinedRecommendedNextSteps,
+      openAiResponseId: openAiReview.responseId,
+      usage: openAiReview.usage,
+    },
+  };
+}
+
+export async function designWithReviewInventorPart(options?: {
+  stageDescription?: string;
+  floatingBodyThresholdCm?: number;
+  tinyBodyVolumeRatio?: number;
+  outputDir?: string;
+  captureViews?: boolean;
+  captureSectionViews?: boolean;
+  sectionType?: InventorSectionViewType;
+  sectionPlane?: InventorSketchPlane;
+  sectionWorkPlaneName?: string;
+  secondSectionPlane?: InventorSketchPlane;
+  secondSectionWorkPlaneName?: string;
+  useMultimodal?: boolean;
+  reviewFocus?: string;
+  referenceImagePaths?: string[];
+  referenceImageUrls?: string[];
+  model?: string;
+  maxImages?: number;
+  maxOutputTokens?: number;
+}): Promise<InventorCommandResult<InventorDesignWithReviewReport>> {
+  const inspection = await inspectInventorActiveDocument();
+  const partDetails = inspection.result.partDetails;
+
+  if (!partDetails || inspection.result.document.documentTypeName !== "part") {
+    throw new Error("inventor_design_with_review solo se soporta para la pieza activa (.ipt).");
+  }
+
+  let multimodalStatus: InventorDesignReviewMultimodalStatus = options?.useMultimodal ?? true ? "skipped" : "skipped";
+  let multimodalError: string | null = null;
+  let multimodalAudit: InventorPartDesignMultimodalAudit | null = null;
+  let heuristicReview: InventorCommandResult<InventorPart3dReviewReport> | null = null;
+  let stdout = inspection.stdout.trim();
+  let stderr = inspection.stderr.trim();
+
+  if (options?.useMultimodal ?? true) {
+    try {
+      const multimodalReview = await multimodalReviewInventorPart3d({
+        floatingBodyThresholdCm: options?.floatingBodyThresholdCm,
+        tinyBodyVolumeRatio: options?.tinyBodyVolumeRatio,
+        outputDir: options?.outputDir,
+        captureViews: options?.captureViews ?? true,
+        captureSectionViews: options?.captureSectionViews ?? true,
+        sectionType: options?.sectionType,
+        sectionPlane: options?.sectionPlane,
+        sectionWorkPlaneName: options?.sectionWorkPlaneName,
+        secondSectionPlane: options?.secondSectionPlane,
+        secondSectionWorkPlaneName: options?.secondSectionWorkPlaneName,
+        reviewFocus: options?.reviewFocus,
+        referenceImagePaths: options?.referenceImagePaths,
+        referenceImageUrls: options?.referenceImageUrls,
+        model: options?.model,
+        maxImages: options?.maxImages,
+        maxOutputTokens: options?.maxOutputTokens,
+      });
+
+      stdout = `${stdout}\n${multimodalReview.stdout}`.trim();
+      stderr = `${stderr}\n${multimodalReview.stderr}`.trim();
+      heuristicReview = {
+        stdout: multimodalReview.stdout,
+        stderr: multimodalReview.stderr,
+        result: multimodalReview.result.heuristicReview,
+      };
+      multimodalStatus = "used";
+      multimodalAudit = {
+        model: multimodalReview.result.model,
+        reviewFocus: multimodalReview.result.reviewFocus,
+        preparedImages: multimodalReview.result.preparedImages,
+        referenceImages: multimodalReview.result.referenceImages,
+        summary: multimodalReview.result.multimodalReview.summary,
+        overallRisk: multimodalReview.result.multimodalReview.overallRisk,
+        referenceFit: multimodalReview.result.multimodalReview.referenceFit,
+        referenceDeviations: multimodalReview.result.multimodalReview.referenceDeviations,
+        implementationGaps: multimodalReview.result.multimodalReview.implementationGaps,
+        visualFindings: multimodalReview.result.multimodalReview.visualFindings,
+        possibleImprovements: multimodalReview.result.multimodalReview.possibleImprovements,
+        uncertaintyNotes: multimodalReview.result.multimodalReview.uncertaintyNotes,
+        openAiResponseId: multimodalReview.result.openAiResponseId,
+        usage: multimodalReview.result.usage,
+      };
+    } catch (error) {
+      multimodalStatus = isMultimodalProviderConfigured(getMultimodalProvider()) ? "failed" : "unavailable";
+      multimodalError = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  if (!heuristicReview) {
+    heuristicReview = await reviewInventorPart3d({
+      floatingBodyThresholdCm: options?.floatingBodyThresholdCm,
+      tinyBodyVolumeRatio: options?.tinyBodyVolumeRatio,
+      outputDir: options?.outputDir,
+      captureViews: options?.captureViews ?? true,
+      captureSectionViews: options?.captureSectionViews ?? true,
+      sectionType: options?.sectionType,
+      sectionPlane: options?.sectionPlane,
+      sectionWorkPlaneName: options?.sectionWorkPlaneName,
+      secondSectionPlane: options?.secondSectionPlane,
+      secondSectionWorkPlaneName: options?.secondSectionWorkPlaneName,
+    });
+
+    stdout = `${stdout}\n${heuristicReview.stdout}`.trim();
+    stderr = `${stderr}\n${heuristicReview.stderr}`.trim();
+  }
+
+  const finalHeuristicReview = heuristicReview;
+
+  const blockingReasons: string[] = [];
+  const cautionReasons: string[] = [];
+
+  for (const finding of finalHeuristicReview.result.findings) {
+    if (finding.severity === "critical") {
+      blockingReasons.push(finding.message);
+    } else if (finding.severity === "warning") {
+      cautionReasons.push(finding.message);
+    }
+  }
+
+  if (multimodalAudit) {
+    if (multimodalAudit.overallRisk === "high") {
+      blockingReasons.push("La auditoria multimodal marco el riesgo general de la pieza como alto.");
+    } else if (multimodalAudit.overallRisk === "medium") {
+      cautionReasons.push("La auditoria multimodal marco el riesgo general de la pieza como medio.");
+    }
+
+    if (multimodalAudit.referenceFit === "low") {
+      cautionReasons.push("El ajuste del modelo respecto de las referencias visuales se evaluo como bajo.");
+    } else if (multimodalAudit.referenceFit === "medium") {
+      cautionReasons.push("El ajuste del modelo respecto de las referencias visuales se evaluo como intermedio.");
+    }
+
+    for (const finding of multimodalAudit.visualFindings) {
+      const message = `${finding.title}: ${finding.evidence}`;
+      if (finding.severity === "critical") {
+        blockingReasons.push(message);
+      } else if (finding.severity === "warning") {
+        cautionReasons.push(message);
+      }
+    }
+
+    for (const deviation of multimodalAudit.referenceDeviations) {
+      cautionReasons.push(`Desvio respecto de referencia: ${deviation}`);
+    }
+    for (const gap of multimodalAudit.implementationGaps) {
+      cautionReasons.push(`Implementacion no reflejada visualmente: ${gap}`);
+    }
+  } else if (options?.useMultimodal ?? true) {
+    cautionReasons.push("No se completo la auditoria multimodal; la revision quedo solo con heuristicas locales.");
+  }
+
+  const decision: InventorDesignReviewDecision =
+    blockingReasons.length > 0 ? "blocked" : cautionReasons.length > 0 ? "needs_revision" : "ready";
+  const recommendedActions = dedupeStrings([
+    ...(multimodalAudit
+      ? [
+        ...multimodalAudit.visualFindings.map((finding) => finding.recommendation),
+        ...multimodalAudit.possibleImprovements,
+      ]
+      : []),
+    ...finalHeuristicReview.result.recommendedNextSteps,
+    decision !== "ready" ? "Corrige la pieza y vuelve a ejecutar inventor_design_with_review antes de seguir agregando features." : null,
+  ]);
+
+  return {
+    stdout,
+    stderr,
+    result: {
+      document: inspection.result.document,
+      stageDescription: options?.stageDescription?.trim() || null,
+      decision,
+      summary: buildInventorDesignWithReviewSummary(
+        decision,
+        options?.stageDescription?.trim() || null,
+        blockingReasons,
+        cautionReasons,
+        multimodalStatus,
+      ),
+      inspectionSnapshot: getInventorPartDesignInspectionSnapshot(partDetails),
+      multimodalStatus,
+      multimodalError,
+      blockingReasons: dedupeStrings(blockingReasons),
+      cautionReasons: dedupeStrings(cautionReasons),
+      recommendedActions,
+      heuristicReview: finalHeuristicReview.result,
+      multimodalAudit,
+    },
+  };
+}
+
+export async function findInventorVisibleOccurrences(
+  options?: {
+    occurrenceNames?: string[];
+    views?: InventorCaptureViewName[];
+    percentageVisible?: number;
+    compact?: boolean;
+    fit?: boolean;
+    perspective?: boolean;
+  },
+): Promise<InventorCommandResult<InventorAssemblyVisibilityReport>> {
+  const payload = JSON.stringify({
+    occurrenceNames: options?.occurrenceNames ?? null,
+    views: options?.views ?? ["front", "right", "top", "iso_top_right"],
+    percentageVisible: options?.percentageVisible ?? 5,
+    compact: options?.compact ?? true,
+    fit: options?.fit ?? true,
+    perspective: options?.perspective ?? false,
+  });
+
+  return runInventorJson<InventorAssemblyVisibilityReport>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$selectedOccurrences = @()
+
+if ($null -ne $payload.occurrenceNames) {
+  foreach ($occurrenceName in $payload.occurrenceNames) {
+    $selectedOccurrences += Get-OccurrenceRequired $componentDefinition ([string]$occurrenceName)
+  }
+} else {
+  foreach ($occurrence in $componentDefinition.Occurrences) {
+    if (-not [bool]$occurrence.Suppressed) {
+      $selectedOccurrences += $occurrence
+    }
+  }
+}
+
+$selectedNames = @($selectedOccurrences | ForEach-Object { [string]$_.Name })
+$selectedSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($name in $selectedNames) {
+  [void]$selectedSet.Add([string]$name)
+}
+
+$view = $app.ActiveView
+$camera = $view.Camera
+$originalCamera = Get-CameraState $app $camera
+$reports = @()
+$visibleInAnyView = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+
+try {
+  foreach ($viewName in $payload.views) {
+    $camera.ViewOrientationType = Resolve-CaptureViewOrientation ([string]$viewName)
+    $camera.Perspective = [bool]$payload.perspective
+    $camera.ApplyWithoutTransition()
+
+    if ([bool]$payload.fit) {
+      $view.Fit($true)
+    } else {
+      $view.Update()
+    }
+
+    $finder = $componentDefinition.CreateVisibleOccurrenceFinder(
+      $true,
+      [double]$payload.percentageVisible,
+      [bool]$payload.compact
+    )
+    $visibleSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+
+    foreach ($foundOccurrence in $finder.FoundOccurrences) {
+      $foundName = [string]$foundOccurrence.Name
+      if ($selectedSet.Contains($foundName)) {
+        [void]$visibleSet.Add($foundName)
+        [void]$visibleInAnyView.Add($foundName)
+      }
+    }
+
+    $visibleNames = @($selectedNames | Where-Object { $visibleSet.Contains([string]$_) })
+    $hiddenNames = @($selectedNames | Where-Object { -not $visibleSet.Contains([string]$_) })
+
+    $reports += [ordered]@{
+      view = [string]$viewName
+      visibleOccurrenceNames = $visibleNames
+      hiddenOccurrenceNames = $hiddenNames
+      visibleCount = [int]$visibleNames.Count
+      hiddenCount = [int]$hiddenNames.Count
+    }
+  }
+} finally {
+  Restore-CameraState $camera $originalCamera
+  $view.Update()
+}
+
+$hiddenInAllViews = @($selectedNames | Where-Object { -not $visibleInAnyView.Contains([string]$_) })
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  analyzedOccurrenceNames = $selectedNames
+  percentageVisible = [double]$payload.percentageVisible
+  compact = [bool]$payload.compact
+  fit = [bool]$payload.fit
+  perspective = [bool]$payload.perspective
+  views = $reports
+  hiddenInAllViews = $hiddenInAllViews
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 14 -Compress))
+`, 180000);
+}
+
+export async function listInventorBodyEdges(
+  bodyIndex = 1,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; bodyIndex: number; edges: InventorBodyEdgeSummary[] }>> {
+  return runInventorJson<{ document: InventorDocumentSummary; bodyIndex: number; edges: InventorBodyEdgeSummary[] }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$componentDefinition = $doc.ComponentDefinition
+$bodyIndex = ${bodyIndex}
+$body = Get-BodyRequired $componentDefinition $bodyIndex
+$edges = @()
+
+for ($i = 1; $i -le $body.Edges.Count; $i++) {
+  $edge = $body.Edges.Item($i)
+  $edges += [ordered]@{
+    index = $i
+    geometryType = [int]$edge.GeometryType
+    geometryTypeName = Convert-CurveTypeName $edge.GeometryType
+    startPointCm = @(
+      [double]$edge.StartVertex.Point.X,
+      [double]$edge.StartVertex.Point.Y,
+      [double]$edge.StartVertex.Point.Z
+    )
+    endPointCm = @(
+      [double]$edge.StopVertex.Point.X,
+      [double]$edge.StopVertex.Point.Y,
+      [double]$edge.StopVertex.Point.Z
+    )
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  bodyIndex = $bodyIndex
+  edges = $edges
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function listInventorBodyFaces(
+  bodyIndex = 1,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; bodyIndex: number; faces: InventorBodyFaceSummary[] }>> {
+  return runInventorJson<{ document: InventorDocumentSummary; bodyIndex: number; faces: InventorBodyFaceSummary[] }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$componentDefinition = $doc.ComponentDefinition
+$bodyIndex = ${bodyIndex}
+$body = Get-BodyRequired $componentDefinition $bodyIndex
+$faces = @()
+
+for ($i = 1; $i -le $body.Faces.Count; $i++) {
+  $faces += Get-FaceSummary ($body.Faces.Item($i)) $i
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  bodyIndex = $bodyIndex
+  faces = $faces
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function listInventorBodies(): Promise<
+  InventorCommandResult<{ document: InventorDocumentSummary; bodies: InventorSurfaceBodySummary[] }>
+> {
+  return runInventorJson<{ document: InventorDocumentSummary; bodies: InventorSurfaceBodySummary[] }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$componentDefinition = $doc.ComponentDefinition
+$bodies = @()
+
+for ($i = 1; $i -le $componentDefinition.SurfaceBodies.Count; $i++) {
+  $bodies += Get-SurfaceBodySummary ($componentDefinition.SurfaceBodies.Item($i)) $i
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  bodies = $bodies
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function listInventorPartFeatures(): Promise<
+  InventorCommandResult<{ document: InventorDocumentSummary; features: InventorPartFeatureListEntry[] }>
+> {
+  return runInventorJson<{ document: InventorDocumentSummary; features: InventorPartFeatureListEntry[] }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$componentDefinition = $doc.ComponentDefinition
+$features = @()
+$collections = @(
+  @{ type = 'extrude'; collection = $componentDefinition.Features.ExtrudeFeatures },
+  @{ type = 'revolve'; collection = $componentDefinition.Features.RevolveFeatures },
+  @{ type = 'sweep'; collection = $componentDefinition.Features.SweepFeatures },
+  @{ type = 'loft'; collection = $componentDefinition.Features.LoftFeatures },
+  @{ type = 'rib'; collection = $componentDefinition.Features.RibFeatures },
+  @{ type = 'hole'; collection = $componentDefinition.Features.HoleFeatures },
+  @{ type = 'draft'; collection = $componentDefinition.Features.FaceDraftFeatures },
+  @{ type = 'shell'; collection = $componentDefinition.Features.ShellFeatures },
+  @{ type = 'fillet'; collection = $componentDefinition.Features.FilletFeatures },
+  @{ type = 'chamfer'; collection = $componentDefinition.Features.ChamferFeatures },
+  @{ type = 'mirror'; collection = $componentDefinition.Features.MirrorFeatures },
+  @{ type = 'combine'; collection = $componentDefinition.Features.CombineFeatures },
+  @{ type = 'split'; collection = $componentDefinition.Features.SplitFeatures },
+  @{ type = 'coil'; collection = $componentDefinition.Features.CoilFeatures },
+  @{ type = 'rectangular_pattern'; collection = $componentDefinition.Features.RectangularPatternFeatures },
+  @{ type = 'circular_pattern'; collection = $componentDefinition.Features.CircularPatternFeatures }
+)
+
+foreach ($entry in $collections) {
+  foreach ($feature in $entry.collection) {
+    $features += Get-PartFeatureListEntry $feature ([string]$entry.type)
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  features = $features
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 14 -Compress))
+`, 180000);
+}
+
+export async function renameInventorPartFeature(
+  input: InventorFeatureRenameInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorPartFeatureListEntry }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorPartFeatureListEntry }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$featureRecord = Resolve-PartFeatureRecordByName $componentDefinition ([string]$payload.featureName)
+$feature = $featureRecord.feature
+$feature.Name = [string]$payload.newName
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = Get-PartFeatureListEntry $feature ([string]$featureRecord.featureType)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function setInventorPartFeatureSuppressed(
+  input: InventorFeatureSuppressInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorPartFeatureListEntry }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorPartFeatureListEntry }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$featureRecord = Resolve-PartFeatureRecordByName $componentDefinition ([string]$payload.featureName)
+$feature = $featureRecord.feature
+$feature.Suppressed = [bool]$payload.suppressed
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = Get-PartFeatureListEntry $feature ([string]$featureRecord.featureType)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function deleteInventorPartFeature(
+  input: InventorFeatureDeleteInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; deletedFeatureName: string }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; deletedFeatureName: string }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$feature = Resolve-PartFeatureByName $componentDefinition ([string]$payload.featureName)
+$deletedFeatureName = [string]$feature.Name
+$feature.Delete($true, $true, $true)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  deletedFeatureName = $deletedFeatureName
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorExtrudeFeature(
+  input: InventorExtrudeEditInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorPartFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorPartFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$feature = Resolve-ExtrudeFeatureByName $componentDefinition ([string]$payload.featureName)
+$directionLabel = if ([string]::IsNullOrWhiteSpace($payload.direction)) { 'positive' } else { [string]$payload.direction }
+$operationLabel = if ([string]::IsNullOrWhiteSpace($payload.operation)) { (Convert-FeatureOperationLabel $feature.Operation) } else { [string]$payload.operation }
+$feature.Operation = (Resolve-FeatureOperation $operationLabel)
+$feature.SetDistanceExtent([string]$payload.distanceExpression, (Resolve-ExtentDirection $directionLabel))
+$effectiveOperationLabel = Convert-FeatureOperationLabel $feature.Operation
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    operation = $effectiveOperationLabel
+    profileIndex = 1
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+    extent = [string]$payload.distanceExpression
+    direction = $directionLabel
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function editInventorRevolveFeature(
+  input: InventorRevolveEditInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorPartFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorPartFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$feature = Resolve-RevolveFeatureByName $componentDefinition ([string]$payload.featureName)
+$directionLabel = if ([string]::IsNullOrWhiteSpace($payload.direction)) { 'positive' } else { [string]$payload.direction }
+$operationLabel = if ([string]::IsNullOrWhiteSpace($payload.operation)) { (Convert-FeatureOperationLabel $feature.Operation) } else { [string]$payload.operation }
+$feature.Operation = (Resolve-FeatureOperation $operationLabel)
+$feature.SetAngleExtent([string]$payload.angleExpression, (Resolve-ExtentDirection $directionLabel))
+$effectiveOperationLabel = Convert-FeatureOperationLabel $feature.Operation
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    operation = $effectiveOperationLabel
+    profileIndex = 1
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+    extent = [string]$payload.angleExpression
+    direction = $directionLabel
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function editInventorShellFeature(
+  input: InventorShellEditInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorShellFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorShellFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$feature = Resolve-ShellFeatureByName $componentDefinition ([string]$payload.featureName)
+$definition = $feature.Definition
+$directionLabel = if ([string]::IsNullOrWhiteSpace($payload.direction)) { (Convert-ShellDirectionLabel $definition.Direction) } else { [string]$payload.direction }
+$definition.Thickness.Expression = [string]$payload.thicknessExpression
+$definition.Direction = (Resolve-ShellDirection $directionLabel)
+$bodyIndex = Get-FeatureSurfaceBodyIndex $componentDefinition $feature
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    bodyIndex = $bodyIndex
+    removeFaceCount = [int]$definition.FaceSetCount
+    thickness = [string]$definition.Thickness.Expression
+    direction = (Convert-ShellDirectionLabel $definition.Direction)
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function editInventorRectangularPatternFeature(
+  input: InventorRectangularPatternEditInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorPatternFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorPatternFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$feature = Resolve-RectangularPatternFeatureByName $componentDefinition ([string]$payload.featureName)
+$feature.XCount.Expression = [string]$payload.xCount
+$feature.XSpacing.Expression = [string]$payload.xSpacingExpression
+
+if ($null -ne $feature.YCount) {
+  $yCountValue = if ($null -eq $payload.yCount) { 1 } else { [int]$payload.yCount }
+  $feature.YCount.Expression = [string]$yCountValue
+}
+
+if ($null -ne $feature.YSpacing) {
+  $ySpacingExpression = if ([string]::IsNullOrWhiteSpace($payload.ySpacingExpression)) { '1 mm' } else { [string]$payload.ySpacingExpression }
+  $feature.YSpacing.Expression = $ySpacingExpression
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.computeType)) {
+  $feature.ComputeType = (Resolve-PatternComputeType ([string]$payload.computeType))
+}
+
+$xCount = try { [int][double]$feature.XCount.Value } catch { [int]$payload.xCount }
+$yCount = try { [int][double]$feature.YCount.Value } catch { if ($null -eq $payload.yCount) { 1 } else { [int]$payload.yCount } }
+$ySpacing = try { [string]$feature.YSpacing.Expression } catch { $null }
+$computeType = try { Convert-PatternComputeTypeLabel $feature.ComputeType } catch { $null }
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    featureCount = [int]$feature.ParentFeatures.Count
+    xCount = $xCount
+    xSpacing = [string]$feature.XSpacing.Expression
+    yCount = $yCount
+    ySpacing = $ySpacing
+    computeType = $computeType
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function editInventorCircularPatternFeature(
+  input: InventorCircularPatternEditInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorCircularPatternFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorCircularPatternFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$feature = Resolve-CircularPatternFeatureByName $componentDefinition ([string]$payload.featureName)
+$feature.Count.Expression = [string]$payload.count
+
+if (-not [string]::IsNullOrWhiteSpace($payload.angleExpression)) {
+  $feature.Angle.Expression = [string]$payload.angleExpression
+}
+
+if ($null -ne $payload.fitWithinAngle) {
+  $feature.FitWithinAngle = [bool]$payload.fitWithinAngle
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.computeType)) {
+  $feature.ComputeType = (Resolve-PatternComputeType ([string]$payload.computeType))
+}
+
+$countValue = try { [int][double]$feature.Count.Value } catch { [int]$payload.count }
+$angleExpression = try { [string]$feature.Angle.Expression } catch { if ([string]::IsNullOrWhiteSpace($payload.angleExpression)) { '360 deg' } else { [string]$payload.angleExpression } }
+$axisName = try { [string]$feature.AxisEntity.Name } catch { 'axis' }
+$computeType = try { Convert-PatternComputeTypeLabel $feature.ComputeType } catch { $null }
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    featureCount = [int]$feature.ParentFeatures.Count
+    count = $countValue
+    angle = $angleExpression
+    axis = $axisName
+    fitWithinAngle = [bool]$feature.FitWithinAngle
+    computeType = $computeType
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function createInventorDrilledHoles(
+  input: InventorDrilledHolesInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorHoleFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorHoleFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$plane = Resolve-WorkPlane $componentDefinition $payload.plane $payload.workPlaneName
+$sketch = $componentDefinition.Sketches.Add($plane)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.sketchName)) {
+  $sketch.Name = [string]$payload.sketchName
+}
+
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$points = $app.TransientObjects.CreateObjectCollection()
+
+foreach ($point in $payload.points) {
+  $sketchPoint = $sketch.SketchPoints.Add((Convert-Point2dToCm $app $point $units), $false)
+  $points.Add($sketchPoint) | Out-Null
+}
+
+$directionLabel = if ([string]::IsNullOrWhiteSpace($payload.direction)) { 'positive' } else { [string]$payload.direction }
+$feature = $componentDefinition.Features.HoleFeatures.AddDrilledByDistanceExtent(
+  $points,
+  [string]$payload.diameterExpression,
+  [string]$payload.depthExpression,
+  (Resolve-ExtentDirection $directionLabel)
+)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    holeCount = [int]$points.Count
+    diameter = [string]$payload.diameterExpression
+    depth = [string]$payload.depthExpression
+    direction = $directionLabel
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function createInventorShell(
+  input: InventorShellInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorShellFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorShellFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$bodyIndex = if ($null -eq $payload.bodyIndex) { 1 } else { [int]$payload.bodyIndex }
+$body = Get-BodyRequired $componentDefinition $bodyIndex
+$removeFaceCount = 0
+$faces = $null
+
+if (($null -ne $payload.removeFaceIndices) -and ($payload.removeFaceIndices.Count -gt 0)) {
+  $faces = $app.TransientObjects.CreateFaceCollection()
+
+  foreach ($faceIndex in $payload.removeFaceIndices) {
+    $face = Get-BodyFaceRequired $componentDefinition $bodyIndex ([int]$faceIndex)
+    $faces.Add($face) | Out-Null
+  }
+
+  $removeFaceCount = [int]$faces.Count
+}
+
+$directionLabel = if ([string]::IsNullOrWhiteSpace($payload.direction)) { 'inside' } else { [string]$payload.direction }
+$shellDefinition = $componentDefinition.Features.ShellFeatures.CreateShellDefinition(
+  $faces,
+  [string]$payload.thicknessExpression,
+  (Resolve-ShellDirection $directionLabel)
+)
+$feature = $componentDefinition.Features.ShellFeatures.Add($shellDefinition)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    bodyIndex = $bodyIndex
+    removeFaceCount = $removeFaceCount
+    thickness = [string]$payload.thicknessExpression
+    direction = $directionLabel
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function createInventorFaceDraft(
+  input: InventorFaceDraftInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorDraftFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorDraftFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$bodyIndex = if ($null -eq $payload.bodyIndex) { 1 } else { [int]$payload.bodyIndex }
+$body = Get-BodyRequired $componentDefinition $bodyIndex
+$faces = $app.TransientObjects.CreateFaceCollection()
+
+foreach ($faceIndex in $payload.faceIndices) {
+  $faces.Add((Get-BodyFaceRequired $componentDefinition $bodyIndex ([int]$faceIndex))) | Out-Null
+}
+
+$fixedPlane = Resolve-WorkPlane $componentDefinition $payload.plane $payload.workPlaneName
+$directionReversed = if ($null -eq $payload.directionReversed) { $false } else { [bool]$payload.directionReversed }
+$feature = $componentDefinition.Features.FaceDraftFeatures._AddFixedPlane(
+  $faces,
+  [string]$payload.draftAngleExpression,
+  $fixedPlane,
+  $directionReversed
+)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    bodyIndex = $bodyIndex
+    faceCount = [int]$faces.Count
+    fixedPlaneName = [string]$fixedPlane.Name
+    angle = [string]$payload.draftAngleExpression
+    directionReversed = $directionReversed
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorFaceDraftFeature(
+  input: InventorFaceDraftEditInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorDraftFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorDraftFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$feature = Resolve-FaceDraftFeatureByName $componentDefinition ([string]$payload.featureName)
+$definition = $feature.Definition
+$definition.DraftAngle.Expression = [string]$payload.draftAngleExpression
+
+if ($null -ne $payload.directionReversed) {
+  $definition.PullDirectionReversed = [bool]$payload.directionReversed
+}
+
+$bodyIndex = Get-FeatureSurfaceBodyIndex $componentDefinition $feature
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    bodyIndex = $bodyIndex
+    faceCount = [int]$definition.InputFaces.Count
+    fixedPlaneName = [string]$definition.PullDirection.Name
+    angle = [string]$definition.DraftAngle.Expression
+    directionReversed = [bool]$definition.PullDirectionReversed
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function addInventorEdgeFillet(
+  input: InventorEdgeFeatureInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorEdgeFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorEdgeFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$bodyIndex = if ($null -eq $payload.bodyIndex) { 1 } else { [int]$payload.bodyIndex }
+$body = Get-BodyRequired $componentDefinition $bodyIndex
+$edges = $app.TransientObjects.CreateEdgeCollection()
+
+foreach ($edgeIndex in $payload.edgeIndices) {
+  $index = [int]$edgeIndex
+  if ($body.Edges.Count -lt $index) {
+    throw "El body $bodyIndex no tiene el edge index $index."
+  }
+
+  $edges.Add($body.Edges.Item($index)) | Out-Null
+}
+
+$feature = $componentDefinition.Features.FilletFeatures.AddSimple($edges, [string]$payload.sizeExpression)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    edgeCount = [int]$edges.Count
+    size = [string]$payload.sizeExpression
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function addInventorEdgeChamfer(
+  input: InventorEdgeFeatureInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorEdgeFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorEdgeFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$bodyIndex = if ($null -eq $payload.bodyIndex) { 1 } else { [int]$payload.bodyIndex }
+$body = Get-BodyRequired $componentDefinition $bodyIndex
+$edges = $app.TransientObjects.CreateEdgeCollection()
+
+foreach ($edgeIndex in $payload.edgeIndices) {
+  $index = [int]$edgeIndex
+  if ($body.Edges.Count -lt $index) {
+    throw "El body $bodyIndex no tiene el edge index $index."
+  }
+
+  $edges.Add($body.Edges.Item($index)) | Out-Null
+}
+
+$feature = $componentDefinition.Features.ChamferFeatures.AddUsingDistance($edges, [string]$payload.sizeExpression)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    edgeCount = [int]$edges.Count
+    size = [string]$payload.sizeExpression
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function rectangularPatternInventorFeatures(
+  input: InventorRectangularPatternInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorPatternFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorPatternFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$features = $app.TransientObjects.CreateObjectCollection()
+
+foreach ($featureName in $payload.featureNames) {
+  $features.Add((Resolve-PartFeatureByName $componentDefinition ([string]$featureName))) | Out-Null
+}
+
+$xDirection = if ([string]::IsNullOrWhiteSpace($payload.xDirection)) { 'x' } else { [string]$payload.xDirection }
+$patternDefinition = $componentDefinition.Features.RectangularPatternFeatures.CreateDefinition(
+  $features,
+  (Resolve-WorkAxis $componentDefinition $xDirection),
+  $true,
+  [int]$payload.xCount,
+  [string]$payload.xSpacingExpression
+)
+$yCount = if ($null -eq $payload.yCount) { 1 } else { [int]$payload.yCount }
+$ySpacing = $null
+
+if (($yCount -gt 1) -or (-not [string]::IsNullOrWhiteSpace($payload.yDirection))) {
+  $yDirection = if ([string]::IsNullOrWhiteSpace($payload.yDirection)) { 'y' } else { [string]$payload.yDirection }
+  if ([string]::IsNullOrWhiteSpace($payload.ySpacingExpression)) {
+    throw 'Debes indicar ySpacingExpression cuando yCount > 1 o se usa yDirection.'
+  }
+
+  $patternDefinition.YDirectionEntity = Resolve-WorkAxis $componentDefinition $yDirection
+  $patternDefinition.NaturalYDirection = $true
+  $patternDefinition.YCount = $yCount
+  $patternDefinition.YSpacing = [string]$payload.ySpacingExpression
+  $ySpacing = [string]$payload.ySpacingExpression
+} else {
+  $yCount = 1
+}
+
+$feature = $componentDefinition.Features.RectangularPatternFeatures.AddByDefinition($patternDefinition)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    featureCount = [int]$features.Count
+    xCount = [int]$payload.xCount
+    xSpacing = [string]$payload.xSpacingExpression
+    yCount = $yCount
+    ySpacing = $ySpacing
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function circularPatternInventorFeatures(
+  input: InventorCircularPatternInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorCircularPatternFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorCircularPatternFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$features = $app.TransientObjects.CreateObjectCollection()
+
+foreach ($featureName in $payload.featureNames) {
+  $features.Add((Resolve-PartFeatureByName $componentDefinition ([string]$featureName))) | Out-Null
+}
+
+$axisLabel = if ([string]::IsNullOrWhiteSpace($payload.axis)) { 'z' } else { [string]$payload.axis }
+$angleExpression = if ([string]::IsNullOrWhiteSpace($payload.angleExpression)) { '360 deg' } else { [string]$payload.angleExpression }
+$fitWithinAngle = if ($null -eq $payload.fitWithinAngle) { $true } else { [bool]$payload.fitWithinAngle }
+$patternDefinition = $componentDefinition.Features.CircularPatternFeatures.CreateDefinition(
+  $features,
+  (Resolve-WorkAxis $componentDefinition $axisLabel),
+  $true,
+  [int]$payload.count,
+  $angleExpression,
+  $fitWithinAngle
+)
+$feature = $componentDefinition.Features.CircularPatternFeatures.AddByDefinition($patternDefinition)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    featureCount = [int]$features.Count
+    count = [int]$payload.count
+    angle = $angleExpression
+    axis = $axisLabel
+    fitWithinAngle = $fitWithinAngle
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function mirrorInventorFeatures(
+  input: InventorMirrorFeaturesInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorMirrorFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorMirrorFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$features = $app.TransientObjects.CreateObjectCollection()
+
+foreach ($featureName in $payload.featureNames) {
+  $features.Add((Resolve-PartFeatureByName $componentDefinition ([string]$featureName))) | Out-Null
+}
+
+$mirrorPlane = Resolve-WorkPlane $componentDefinition $payload.plane $payload.workPlaneName
+$computeTypeLabel = if ([string]::IsNullOrWhiteSpace($payload.computeType)) { 'identical' } else { [string]$payload.computeType }
+$operationLabel = if ([string]::IsNullOrWhiteSpace($payload.operation)) { 'new_body' } else { [string]$payload.operation }
+$removeOriginal = if ($null -eq $payload.removeOriginal) { $false } else { [bool]$payload.removeOriginal }
+$mirrorDefinition = $componentDefinition.Features.MirrorFeatures.CreateDefinition(
+  $features,
+  $mirrorPlane,
+  (Resolve-PatternComputeType $computeTypeLabel)
+)
+$mirrorDefinition.Operation = (Resolve-FeatureOperation $operationLabel)
+$mirrorDefinition.RemoveOriginal = $removeOriginal
+$feature = $componentDefinition.Features.MirrorFeatures.AddByDefinition($mirrorDefinition)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    featureCount = [int]$features.Count
+    mirrorPlaneName = [string]$mirrorPlane.Name
+    computeType = $computeTypeLabel
+    operation = $operationLabel
+    removeOriginal = $removeOriginal
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorMirrorFeature(
+  input: InventorMirrorEditInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorMirrorFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorMirrorFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$feature = Resolve-MirrorFeatureByName $componentDefinition ([string]$payload.featureName)
+$definition = $feature.Definition
+
+if ((-not [string]::IsNullOrWhiteSpace($payload.workPlaneName)) -or (-not [string]::IsNullOrWhiteSpace($payload.plane))) {
+  $definition.MirrorPlaneEntity = Resolve-WorkPlane $componentDefinition $payload.plane $payload.workPlaneName
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.computeType)) {
+  $definition.ComputeType = (Resolve-PatternComputeType ([string]$payload.computeType))
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.operation)) {
+  $definition.Operation = (Resolve-FeatureOperation ([string]$payload.operation))
+}
+
+if ($null -ne $payload.removeOriginal) {
+  $definition.RemoveOriginal = [bool]$payload.removeOriginal
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    featureCount = [int]$feature.ParentFeatures.Count
+    mirrorPlaneName = [string]$definition.MirrorPlaneEntity.Name
+    computeType = (Convert-PatternComputeTypeLabel $definition.ComputeType)
+    operation = (Convert-FeatureOperationLabel $definition.Operation)
+    removeOriginal = [bool]$definition.RemoveOriginal
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function combineInventorBodies(
+  input: InventorCombineBodiesInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorCombineFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorCombineFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$baseBody = Get-BodyRequired $componentDefinition ([int]$payload.baseBodyIndex)
+$toolBodies = $app.TransientObjects.CreateObjectCollection()
+
+foreach ($bodyIndex in $payload.toolBodyIndices) {
+  $toolBodies.Add((Get-BodyRequired $componentDefinition ([int]$bodyIndex))) | Out-Null
+}
+
+$operationLabel = [string]$payload.operation
+$keepToolBodies = if ($null -eq $payload.keepToolBodies) { $false } else { [bool]$payload.keepToolBodies }
+$feature = $componentDefinition.Features.CombineFeatures.Add(
+  $baseBody,
+  $toolBodies,
+  (Resolve-CombineOperation $operationLabel),
+  $keepToolBodies
+)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    baseBodyIndex = [int]$payload.baseBodyIndex
+    toolBodyCount = [int]$toolBodies.Count
+    operation = $operationLabel
+    keepToolBodies = $keepToolBodies
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function splitInventorBody(
+  input: InventorSplitBodyInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorSplitFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorSplitFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$bodyIndex = if ($null -eq $payload.bodyIndex) { 1 } else { [int]$payload.bodyIndex }
+$body = Get-BodyRequired $componentDefinition $bodyIndex
+$splitPlane = Resolve-WorkPlane $componentDefinition $payload.plane $payload.workPlaneName
+$feature = $componentDefinition.Features.SplitFeatures.SplitBody($splitPlane, $body)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    bodyIndex = $bodyIndex
+    splitPlaneName = [string]$splitPlane.Name
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function createInventorCoil(
+  input: InventorCoilInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorCoilFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorCoilFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$profileIndex = if ($null -eq $payload.profileIndex) { 1 } else { [int]$payload.profileIndex }
+
+if ($sketch.Profiles.Count -ge $profileIndex) {
+  $profile = $sketch.Profiles.Item($profileIndex)
+} elseif ($profileIndex -eq 1) {
+  try {
+    $profile = $sketch.Profiles.AddForSolid()
+  } catch {
+    throw "No pude generar un perfil solido desde el sketch '$($payload.sketchName)'."
+  }
+} else {
+  throw "El sketch '$($payload.sketchName)' no tiene el profile index $profileIndex."
+}
+
+$axisLabel = if ([string]::IsNullOrWhiteSpace($payload.axis)) { 'z' } else { [string]$payload.axis }
+$operationLabel = if ([string]::IsNullOrWhiteSpace($payload.operation)) { 'join' } else { [string]$payload.operation }
+$clockwiseRotation = if ($null -eq $payload.clockwiseRotation) { $false } else { [bool]$payload.clockwiseRotation }
+$axisDirectionReversed = if ($null -eq $payload.axisDirectionReversed) { $false } else { [bool]$payload.axisDirectionReversed }
+$taperAngle = if ([string]::IsNullOrWhiteSpace($payload.taperAngleExpression)) { '0 deg' } else { [string]$payload.taperAngleExpression }
+$feature = $componentDefinition.Features.CoilFeatures.AddByRevolutionAndHeight(
+  $profile,
+  (Resolve-WorkAxis $componentDefinition $axisLabel),
+  [string]$payload.revolutionsExpression,
+  [string]$payload.heightExpression,
+  (Resolve-CombineOperation $operationLabel),
+  $clockwiseRotation,
+  $axisDirectionReversed,
+  $taperAngle
+)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    sketchName = [string]$payload.sketchName
+    profileIndex = $profileIndex
+    axis = $axisLabel
+    revolutions = [string]$payload.revolutionsExpression
+    height = [string]$payload.heightExpression
+    operation = $operationLabel
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function createInventorSweep(
+  input: InventorSweepInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorSweepFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorSweepFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$profileSketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.profileSketchName)
+$pathSketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.pathSketchName)
+$profileIndex = if ($null -eq $payload.profileIndex) { 1 } else { [int]$payload.profileIndex }
+
+if ($profileSketch.Profiles.Count -ge $profileIndex) {
+  $profile = $profileSketch.Profiles.Item($profileIndex)
+} elseif ($profileIndex -eq 1) {
+  try {
+    $profile = $profileSketch.Profiles.AddForSolid()
+  } catch {
+    throw "No pude generar un perfil solido desde el sketch '$($payload.profileSketchName)'."
+  }
+} else {
+  throw "El sketch '$($payload.profileSketchName)' no tiene el profile index $profileIndex."
+}
+
+$pathEntityIndex = if ($null -eq $payload.pathEntityIndex) { 1 } else { [int]$payload.pathEntityIndex }
+$pathEntity = Resolve-PathSketchEntity $pathSketch $pathEntityIndex
+$path = $componentDefinition.Features.CreatePath($pathEntity)
+$operationLabel = if ([string]::IsNullOrWhiteSpace($payload.operation)) { 'new_body' } else { [string]$payload.operation }
+$feature = $componentDefinition.Features.SweepFeatures.AddUsingPath(
+  $profile,
+  $path,
+  (Resolve-FeatureOperation $operationLabel)
+)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    operation = $operationLabel
+    profileSketchName = [string]$payload.profileSketchName
+    profileIndex = $profileIndex
+    pathSketchName = [string]$payload.pathSketchName
+    pathEntityIndex = $pathEntityIndex
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorSweepFeature(
+  input: InventorSweepEditInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorSweepFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorSweepFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$feature = Resolve-SweepFeatureByName $componentDefinition ([string]$payload.featureName)
+$currentProfile = $feature.Profile
+$currentPathEntity = $feature.Path.Item(1).SketchEntity
+$currentProfileSketchName = [string]$currentProfile.Parent.Name
+$currentPathSketchName = [string]$currentPathEntity.Parent.Name
+$profileSketchName = if ([string]::IsNullOrWhiteSpace($payload.profileSketchName)) { $currentProfileSketchName } else { [string]$payload.profileSketchName }
+$pathSketchName = if ([string]::IsNullOrWhiteSpace($payload.pathSketchName)) { $currentPathSketchName } else { [string]$payload.pathSketchName }
+$profileSketch = Resolve-PlanarSketch $componentDefinition $profileSketchName
+$pathSketch = Resolve-PlanarSketch $componentDefinition $pathSketchName
+$profileIndex = if ($null -ne $payload.profileIndex) { [int]$payload.profileIndex } else {
+  $resolvedProfileIndex = Get-SketchProfileIndex $profileSketch $currentProfile
+  if ($null -eq $resolvedProfileIndex) { 1 } else { [int]$resolvedProfileIndex }
+}
+
+if ($profileSketch.Profiles.Count -ge $profileIndex) {
+  $profile = $profileSketch.Profiles.Item($profileIndex)
+} elseif ($profileIndex -eq 1) {
+  try {
+    $profile = $profileSketch.Profiles.AddForSolid()
+  } catch {
+    throw "No pude generar un perfil solido desde el sketch '$profileSketchName'."
+  }
+} else {
+  throw "El sketch '$profileSketchName' no tiene el profile index $profileIndex."
+}
+
+$pathEntityIndex = if ($null -ne $payload.pathEntityIndex) { [int]$payload.pathEntityIndex } else {
+  $resolvedPathEntityIndex = Get-PathSketchEntityIndex $pathSketch $currentPathEntity
+  if ($null -eq $resolvedPathEntityIndex) { 1 } else { [int]$resolvedPathEntityIndex }
+}
+$pathEntity = Resolve-PathSketchEntity $pathSketch $pathEntityIndex
+$path = $componentDefinition.Features.CreatePath($pathEntity)
+$definition = $feature.Definition
+$definition.Profile = $profile
+$definition.Path = $path
+$operationLabel = Convert-FeatureOperationLabel $feature.Operation
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    operation = $operationLabel
+    profileSketchName = $profileSketchName
+    profileIndex = $profileIndex
+    pathSketchName = $pathSketchName
+    pathEntityIndex = $pathEntityIndex
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function createInventorLoft(
+  input: InventorLoftInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorLoftFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorLoftFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sections = $app.TransientObjects.CreateObjectCollection()
+$sectionCount = [int]$payload.sectionSketchNames.Count
+
+if ($sectionCount -lt 2) {
+  throw 'Debes indicar al menos dos sketches de seccion para el loft.'
+}
+
+for ($i = 0; $i -lt $sectionCount; $i++) {
+  $sketchName = [string]$payload.sectionSketchNames[$i]
+  $profileIndex = 1
+
+  if (($null -ne $payload.profileIndices) -and ($payload.profileIndices.Count -gt $i)) {
+    $profileIndex = [int]$payload.profileIndices[$i]
+  }
+
+  $sketch = Resolve-PlanarSketch $componentDefinition $sketchName
+  if ($sketch.Profiles.Count -ge $profileIndex) {
+    $profile = $sketch.Profiles.Item($profileIndex)
+  } elseif ($profileIndex -eq 1) {
+    try {
+      $profile = $sketch.Profiles.AddForSolid()
+    } catch {
+      throw "No pude generar un perfil solido desde el sketch '$sketchName'."
+    }
+  } else {
+    throw "El sketch '$sketchName' no tiene el profile index $profileIndex."
+  }
+
+  $sections.Add($profile) | Out-Null
+}
+
+$operationLabel = if ([string]::IsNullOrWhiteSpace($payload.operation)) { 'new_body' } else { [string]$payload.operation }
+$loftDefinition = $componentDefinition.Features.LoftFeatures.CreateLoftDefinition(
+  $sections,
+  (Resolve-FeatureOperation $operationLabel)
+)
+$feature = $componentDefinition.Features.LoftFeatures.Add($loftDefinition)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    operation = $operationLabel
+    sectionCount = $sectionCount
+    sectionSketchNames = @($payload.sectionSketchNames | ForEach-Object { [string]$_ })
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function editInventorLoftFeature(
+  input: InventorLoftEditInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorLoftFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorLoftFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$feature = Resolve-LoftFeatureByName $componentDefinition ([string]$payload.featureName)
+$sectionCount = [int]$payload.sectionSketchNames.Count
+
+if ($sectionCount -lt 2) {
+  throw 'Debes indicar al menos dos sketches de seccion para el loft.'
+}
+
+$sections = $app.TransientObjects.CreateObjectCollection()
+$resolvedSectionSketchNames = @()
+
+for ($i = 0; $i -lt $sectionCount; $i++) {
+  $sketchName = [string]$payload.sectionSketchNames[$i]
+  $profileIndex = 1
+
+  if (($null -ne $payload.profileIndices) -and ($payload.profileIndices.Count -gt $i)) {
+    $profileIndex = [int]$payload.profileIndices[$i]
+  }
+
+  $sketch = Resolve-PlanarSketch $componentDefinition $sketchName
+  if ($sketch.Profiles.Count -ge $profileIndex) {
+    $profile = $sketch.Profiles.Item($profileIndex)
+  } elseif ($profileIndex -eq 1) {
+    try {
+      $profile = $sketch.Profiles.AddForSolid()
+    } catch {
+      throw "No pude generar un perfil solido desde el sketch '$sketchName'."
+    }
+  } else {
+    throw "El sketch '$sketchName' no tiene el profile index $profileIndex."
+  }
+
+  $sections.Add($profile) | Out-Null
+  $resolvedSectionSketchNames += $sketchName
+}
+
+$operationLabel = if ([string]::IsNullOrWhiteSpace($payload.operation)) {
+  Convert-FeatureOperationLabel $feature.Operation
+} else {
+  [string]$payload.operation
+}
+$definition = $componentDefinition.Features.LoftFeatures.CreateLoftDefinition(
+  $sections,
+  (Resolve-FeatureOperation $operationLabel)
+)
+$feature.Definition = $definition
+$effectiveOperationLabel = Convert-FeatureOperationLabel $feature.Operation
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    operation = $effectiveOperationLabel
+    sectionCount = [int]$feature.Sections.Count
+    sectionSketchNames = $resolvedSectionSketchNames
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function createInventorRib(
+  input: InventorRibInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorRibFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorRibFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$entities = New-SketchEntityCollection $app $sketch $payload.entities
+$isRib = if ($null -eq $payload.isRib) { $true } else { [bool]$payload.isRib }
+$directionReversed = if ($null -eq $payload.directionReversed) { $false } else { [bool]$payload.directionReversed }
+$thicknessDirectionLabel = if ([string]::IsNullOrWhiteSpace($payload.thicknessDirection)) { 'symmetric' } else { [string]$payload.thicknessDirection }
+$extentTypeLabel = if ([string]::IsNullOrWhiteSpace($payload.extentType)) { 'to_next' } else { [string]$payload.extentType }
+$thicknessPlaneLabel = if ([string]::IsNullOrWhiteSpace($payload.thicknessPlane)) { 'sketch' } else { [string]$payload.thicknessPlane }
+$definition = $componentDefinition.Features.RibFeatures.CreateDefinition(
+  $entities,
+  $isRib,
+  $directionReversed,
+  [string]$payload.thicknessExpression
+)
+$definition.ThicknessDirection = (Resolve-RibThicknessDirection $thicknessDirectionLabel)
+$definition.ExtendProfile = if ($null -eq $payload.extendProfile) { $true } else { [bool]$payload.extendProfile }
+$definition.SetThicknessPlane((Resolve-RibThicknessPlane $thicknessPlaneLabel), $null)
+
+if ($extentTypeLabel -eq 'finite') {
+  if ([string]::IsNullOrWhiteSpace($payload.extentDistanceExpression)) {
+    throw 'Debes indicar extentDistanceExpression cuando extentType es finite.'
+  }
+
+  $definition.SetFiniteExtent([string]$payload.extentDistanceExpression)
+} else {
+  $definition.SetToNextExtent()
+}
+
+$feature = $componentDefinition.Features.RibFeatures.Add($definition)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$effectiveDefinition = $feature.Definition
+$effectiveExtentType = if ($extentTypeLabel -eq 'finite') { 'finite' } else { 'to_next' }
+$effectiveExtentDistance = if ($effectiveExtentType -eq 'finite') {
+  try { [string]$effectiveDefinition.ExtentDistance.Expression } catch { [string]$payload.extentDistanceExpression }
+} else {
+  $null
+}
+$effectiveThicknessPlane = if ([int]$effectiveDefinition.GetThicknessPlane() -eq [int][Inventor.RibThicknessPlaneEnum]::kRibThicknessAtRoot) {
+  'root'
+} else {
+  'sketch'
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    sketchName = [string]$sketch.Name
+    entityCount = [int]$entities.Count
+    thickness = [string]$effectiveDefinition.Thickness.Expression
+    isRib = [bool]$effectiveDefinition.IsRib
+    directionReversed = [bool]$effectiveDefinition.DirectionReversed
+    thicknessDirection = (Convert-RibThicknessDirectionLabel $effectiveDefinition.ThicknessDirection)
+    extentType = $effectiveExtentType
+    extentDistance = $effectiveExtentDistance
+    extendProfile = [bool]$effectiveDefinition.ExtendProfile
+    thicknessPlane = $effectiveThicknessPlane
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function listInventorOccurrenceFaces(
+  occurrenceName: string,
+  bodyIndex = 1,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    occurrenceName: string;
+    bodyIndex: number;
+    faces: InventorOccurrenceFaceSummary[];
+  }>
+> {
+  const payload = JSON.stringify({ occurrenceName, bodyIndex });
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    occurrenceName: string;
+    bodyIndex: number;
+    faces: InventorOccurrenceFaceSummary[];
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$occurrence = Get-OccurrenceRequired $doc.ComponentDefinition ([string]$payload.occurrenceName)
+$bodyIndex = [int]$payload.bodyIndex
+
+if ($occurrence.SurfaceBodies.Count -lt $bodyIndex) {
+  throw "La ocurrencia '$($payload.occurrenceName)' no tiene el body index $bodyIndex."
+}
+
+$body = $occurrence.SurfaceBodies.Item($bodyIndex)
+$faces = @()
+
+for ($i = 1; $i -le $body.Faces.Count; $i++) {
+  $face = $body.Faces.Item($i)
+  $normal = $null
+
+  try {
+    $normal = @(
+      [double]$face.Geometry.Normal.X,
+      [double]$face.Geometry.Normal.Y,
+      [double]$face.Geometry.Normal.Z
+    )
+  } catch {
+    $normal = $null
+  }
+
+  $faces += [ordered]@{
+    index = $i
+    surfaceType = [int]$face.SurfaceType
+    area = [double]$face.Evaluator.Area
+    normal = $normal
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  occurrenceName = [string]$payload.occurrenceName
+  bodyIndex = $bodyIndex
+  faces = $faces
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function listInventorOccurrenceEdges(
+  occurrenceName: string,
+  bodyIndex = 1,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    occurrenceName: string;
+    bodyIndex: number;
+    edges: InventorBodyEdgeSummary[];
+  }>
+> {
+  const payload = JSON.stringify({ occurrenceName, bodyIndex });
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    occurrenceName: string;
+    bodyIndex: number;
+    edges: InventorBodyEdgeSummary[];
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$occurrence = Get-OccurrenceRequired $doc.ComponentDefinition ([string]$payload.occurrenceName)
+$bodyIndex = [int]$payload.bodyIndex
+
+if ($occurrence.SurfaceBodies.Count -lt $bodyIndex) {
+  throw "La ocurrencia '$($payload.occurrenceName)' no tiene el body index $bodyIndex."
+}
+
+$body = $occurrence.SurfaceBodies.Item($bodyIndex)
+$edges = @()
+
+for ($i = 1; $i -le $body.Edges.Count; $i++) {
+  $edge = $body.Edges.Item($i)
+  $edges += [ordered]@{
+    index = $i
+    geometryType = [int]$edge.GeometryType
+    geometryTypeName = Convert-CurveTypeName $edge.GeometryType
+    startPointCm = @(
+      [double]$edge.StartVertex.Point.X,
+      [double]$edge.StartVertex.Point.Y,
+      [double]$edge.StartVertex.Point.Z
+    )
+    endPointCm = @(
+      [double]$edge.StopVertex.Point.X,
+      [double]$edge.StopVertex.Point.Y,
+      [double]$edge.StopVertex.Point.Z
+    )
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  occurrenceName = [string]$payload.occurrenceName
+  bodyIndex = $bodyIndex
+  edges = $edges
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function addInventorInsertConstraint(
+  input: InventorInsertConstraintInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; constraint: InventorInsertConstraintSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; constraint: InventorInsertConstraintSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$assemblyDefinition = $doc.ComponentDefinition
+$bodyIndexOne = if ($null -eq $payload.bodyIndexOne) { 1 } else { [int]$payload.bodyIndexOne }
+$bodyIndexTwo = if ($null -eq $payload.bodyIndexTwo) { 1 } else { [int]$payload.bodyIndexTwo }
+$edgeOne = Get-OccurrenceEdgeRequired $assemblyDefinition ([string]$payload.occurrenceOne) $bodyIndexOne ([int]$payload.edgeIndexOne)
+$edgeTwo = Get-OccurrenceEdgeRequired $assemblyDefinition ([string]$payload.occurrenceTwo) $bodyIndexTwo ([int]$payload.edgeIndexTwo)
+$offset = if ([string]::IsNullOrWhiteSpace($payload.offsetExpression)) { '0 mm' } else { [string]$payload.offsetExpression }
+$axesOpposed = if ($null -eq $payload.axesOpposed) { $false } else { [bool]$payload.axesOpposed }
+
+$edgeOneType = [System.Enum]::GetName([Inventor.CurveTypeEnum], [int]$edgeOne.GeometryType)
+$edgeTwoType = [System.Enum]::GetName([Inventor.CurveTypeEnum], [int]$edgeTwo.GeometryType)
+
+if ($edgeOneType -ne 'kCircleCurve' -and $edgeOneType -ne 'kCircularArcCurve') {
+  throw "El edge index $([int]$payload.edgeIndexOne) de '$([string]$payload.occurrenceOne)' no es circular."
+}
+
+if ($edgeTwoType -ne 'kCircleCurve' -and $edgeTwoType -ne 'kCircularArcCurve') {
+  throw "El edge index $([int]$payload.edgeIndexTwo) de '$([string]$payload.occurrenceTwo)' no es circular."
+}
+
+$constraint = $assemblyDefinition.Constraints.AddInsertConstraint($edgeOne, $edgeTwo, $axesOpposed, $offset)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  constraint = [ordered]@{
+    name = [string]$constraint.Name
+    constraintType = 'insert'
+    occurrenceOne = [string]$payload.occurrenceOne
+    bodyIndexOne = $bodyIndexOne
+    edgeIndexOne = [int]$payload.edgeIndexOne
+    occurrenceTwo = [string]$payload.occurrenceTwo
+    bodyIndexTwo = $bodyIndexTwo
+    edgeIndexTwo = [int]$payload.edgeIndexTwo
+    offset = $offset
+    axesOpposed = $axesOpposed
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function addInventorFaceConstraint(
+  input: InventorFaceConstraintInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; constraint: InventorConstraintSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; constraint: InventorConstraintSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$assemblyDefinition = $doc.ComponentDefinition
+$bodyIndexOne = if ($null -eq $payload.bodyIndexOne) { 1 } else { [int]$payload.bodyIndexOne }
+$bodyIndexTwo = if ($null -eq $payload.bodyIndexTwo) { 1 } else { [int]$payload.bodyIndexTwo }
+$faceOne = Get-OccurrenceFaceRequired $assemblyDefinition ([string]$payload.occurrenceOne) $bodyIndexOne ([int]$payload.faceIndexOne)
+$faceTwo = Get-OccurrenceFaceRequired $assemblyDefinition ([string]$payload.occurrenceTwo) $bodyIndexTwo ([int]$payload.faceIndexTwo)
+$offset = if ([string]::IsNullOrWhiteSpace($payload.offsetExpression)) { '0 mm' } else { [string]$payload.offsetExpression }
+$constraintType = [string]$payload.constraintType
+
+switch ($constraintType) {
+  'mate' {
+    $constraint = $assemblyDefinition.Constraints.AddMateConstraint($faceOne, $faceTwo, $offset)
+  }
+  'flush' {
+    $constraint = $assemblyDefinition.Constraints.AddFlushConstraint($faceOne, $faceTwo, $offset)
+  }
+  default {
+    throw "Constraint type no soportado: $constraintType"
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  constraint = [ordered]@{
+    name = [string]$constraint.Name
+    constraintType = $constraintType
+    occurrenceOne = [string]$payload.occurrenceOne
+    faceIndexOne = [int]$payload.faceIndexOne
+    occurrenceTwo = [string]$payload.occurrenceTwo
+    faceIndexTwo = [int]$payload.faceIndexTwo
+    offset = $offset
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function createInventorProjectedView(
+  input: InventorProjectedViewInput,
+): Promise<
+  InventorCommandResult<{
+    drawingDocument: InventorDocumentSummary;
+    view: {
+      name: string;
+      scaleString: string;
+      positionCm: [number, number];
+      style: InventorDrawingViewStyle;
+      parentViewName: string;
+    };
+    savedDrawingPath: string | null;
+  }>
+> {
+  const normalizedInput = {
+    ...input,
+    drawingPath: input.drawingPath ? resolveUserPath(input.drawingPath) : undefined,
+  };
+  const payload = JSON.stringify(normalizedInput);
+
+  return runInventorJson<{
+    drawingDocument: InventorDocumentSummary;
+    view: {
+      name: string;
+      scaleString: string;
+      positionCm: [number, number];
+      style: InventorDrawingViewStyle;
+      parentViewName: string;
+    };
+    savedDrawingPath: string | null;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-DrawingDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$sheet = $doc.ActiveSheet
+$parentView = Get-DrawingViewRequired $sheet ([string]$payload.parentViewName)
+
+$position = if ($null -eq $payload.position) { @(250, 150) } else { $payload.position }
+$positionUnits = if ([string]::IsNullOrWhiteSpace($payload.positionUnits)) { 'mm' } else { [string]$payload.positionUnits }
+$style = if ([string]::IsNullOrWhiteSpace($payload.style)) { 'from_base' } else { [string]$payload.style }
+$point = Convert-Point2dToCm $app $position $positionUnits
+$view = $sheet.DrawingViews.AddProjectedView($parentView, $point, (Resolve-DrawingViewStyle $style))
+$savedDrawingPath = $null
+
+if (-not [string]::IsNullOrWhiteSpace($payload.drawingPath)) {
+  $targetPath = [string]$payload.drawingPath
+  $directory = Split-Path -Path $targetPath -Parent
+
+  if (-not [string]::IsNullOrWhiteSpace($directory)) {
+    New-Item -ItemType Directory -Force -Path $directory | Out-Null
+  }
+
+  $doc.SaveAs($targetPath, $false)
+  $savedDrawingPath = $targetPath
+}
+
+$doc.Activate()
+
+$result = [ordered]@{
+  drawingDocument = Get-DocumentSummary $doc
+  view = [ordered]@{
+    name = [string]$view.Name
+    scaleString = [string]$view.ScaleString
+    positionCm = @([double]$point.X, [double]$point.Y)
+    style = $style
+    parentViewName = [string]$payload.parentViewName
+  }
+  savedDrawingPath = $savedDrawingPath
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function createInventorDrawingBaseView(
+  input: InventorDrawingBaseViewInput,
+): Promise<
+  InventorCommandResult<{
+    drawingDocument: InventorDocumentSummary;
+    modelDocument: InventorDocumentSummary;
+    view: {
+      name: string;
+      scale: number;
+      scaleString: string;
+      positionCm: [number, number];
+      orientation: InventorDrawingViewOrientation;
+      style: InventorDrawingViewStyle;
+    };
+    savedDrawingPath: string | null;
+  }>
+> {
+  const normalizedInput = {
+    ...input,
+    modelPath: input.modelPath ? resolveUserPath(input.modelPath) : undefined,
+    drawingPath: input.drawingPath ? resolveUserPath(input.drawingPath) : undefined,
+  };
+
+  const payload = JSON.stringify(normalizedInput);
+
+  return runInventorJson<{
+    drawingDocument: InventorDocumentSummary;
+    modelDocument: InventorDocumentSummary;
+    view: {
+      name: string;
+      scale: number;
+      scaleString: string;
+      positionCm: [number, number];
+      orientation: InventorDrawingViewOrientation;
+      style: InventorDrawingViewStyle;
+    };
+    savedDrawingPath: string | null;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$modelDoc = $null
+
+if (-not [string]::IsNullOrWhiteSpace($payload.modelPath)) {
+  if (-not (Test-Path -LiteralPath ([string]$payload.modelPath))) {
+    throw "No existe el modelo: $($payload.modelPath)"
+  }
+
+  $modelDoc = Get-OpenDocumentByPath $app ([string]$payload.modelPath)
+  if ($null -eq $modelDoc) {
+    $modelDoc = $app.Documents.Open([string]$payload.modelPath, $true)
+  }
+} else {
+  $activeDoc = Get-ActiveDocumentRequired $app
+
+  if (([int]$activeDoc.DocumentType -ne 12290) -and ([int]$activeDoc.DocumentType -ne 12291)) {
+    throw 'Debes indicar modelPath o dejar activo un documento de pieza/ensamblaje guardado.'
+  }
+
+  if ([string]::IsNullOrWhiteSpace($activeDoc.FullFileName)) {
+    throw 'El documento de modelo activo debe estar guardado antes de crear una vista base.'
+  }
+
+  $modelDoc = $activeDoc
+}
+
+$drawingDoc = if (($app.Documents.Count -gt 0) -and ([int]$app.ActiveDocument.DocumentType -eq 12292)) {
+  $app.ActiveDocument
+} else {
+  $app.Documents.Add([int][Inventor.DocumentTypeEnum]::kDrawingDocumentObject)
+}
+
+$sheet = $drawingDoc.ActiveSheet
+$position = if ($null -eq $payload.position) { @(200, 150) } else { $payload.position }
+$positionUnits = if ([string]::IsNullOrWhiteSpace($payload.positionUnits)) { 'mm' } else { [string]$payload.positionUnits }
+$point = Convert-Point2dToCm $app $position $positionUnits
+$scale = if ($null -eq $payload.scale) { 1.0 } else { [double]$payload.scale }
+$orientation = if ([string]::IsNullOrWhiteSpace($payload.orientation)) { 'front' } else { [string]$payload.orientation }
+$style = if ([string]::IsNullOrWhiteSpace($payload.style)) { 'hidden_line_removed' } else { [string]$payload.style }
+$view = $sheet.DrawingViews.AddBaseView(
+  $modelDoc,
+  $point,
+  $scale,
+  (Resolve-ViewOrientation $orientation),
+  (Resolve-DrawingViewStyle $style)
+)
+
+$savedDrawingPath = $null
+if (-not [string]::IsNullOrWhiteSpace($payload.drawingPath)) {
+  $targetPath = [string]$payload.drawingPath
+  $directory = Split-Path -Path $targetPath -Parent
+
+  if (-not [string]::IsNullOrWhiteSpace($directory)) {
+    New-Item -ItemType Directory -Force -Path $directory | Out-Null
+  }
+
+  $drawingDoc.SaveAs($targetPath, $false)
+  $savedDrawingPath = $targetPath
+}
+
+$drawingDoc.Activate()
+
+$result = [ordered]@{
+  drawingDocument = Get-DocumentSummary $drawingDoc
+  modelDocument = Get-DocumentSummary $modelDoc
+  view = [ordered]@{
+    name = [string]$view.Name
+    scale = [double]$scale
+    scaleString = [string]$view.ScaleString
+    positionCm = @([double]$point.X, [double]$point.Y)
+    orientation = $orientation
+    style = $style
+  }
+  savedDrawingPath = $savedDrawingPath
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 240000);
+}
+
+export async function exportInventorActiveDocument(
+  format: InventorExportFormat,
+  outputPath: string,
+): Promise<
+  InventorCommandResult<{
+    document: InventorDocumentSummary;
+    format: InventorExportFormat;
+    exportedPath: string;
+  }>
+> {
+  const resolvedOutputPath = resolveUserPath(outputPath).replace(/\\/g, "\\\\");
+
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    format: InventorExportFormat;
+    exportedPath: string;
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-ActiveDocumentRequired $app
+$format = "${format}"
+$targetPath = "${resolvedOutputPath}"
+$directory = Split-Path -Path $targetPath -Parent
+
+if (-not [string]::IsNullOrWhiteSpace($directory)) {
+  New-Item -ItemType Directory -Force -Path $directory | Out-Null
+}
+
+Assert-FormatCompatible $doc $format
+$addin = Resolve-TranslatorAddIn $app $format
+
+if (-not $addin.Activated) {
+  $addin.Activate()
+}
+
+$context = $app.TransientObjects.CreateTranslationContext()
+$context.Type = [Inventor.IOMechanismEnum]::kFileBrowseIOMechanism
+$options = $app.TransientObjects.CreateNameValueMap()
+$null = $addin.HasSaveCopyAsOptions($doc, $context, $options)
+$data = $app.TransientObjects.CreateDataMedium()
+$data.FileName = $targetPath
+$addin.SaveCopyAs($doc, $context, $options, $data)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  format = $format
+  exportedPath = $targetPath
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 240000);
+}
+
+export async function saveInventorActiveDocumentAs(
+  outputPath: string,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; savedAs: string }>> {
+  const resolvedPath = resolveUserPath(outputPath).replace(/\\/g, "\\\\");
+
+  return runInventorJson<{ document: InventorDocumentSummary; savedAs: string }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-ActiveDocumentRequired $app
+$targetPath = "${resolvedPath}"
+$directory = Split-Path -Path $targetPath -Parent
+
+if (-not [string]::IsNullOrWhiteSpace($directory)) {
+  New-Item -ItemType Directory -Force -Path $directory | Out-Null
+}
+
+$doc.SaveAs($targetPath, $false)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  savedAs = $targetPath
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`);
+}
+
+export async function closeInventorDocument(
+  input: InventorCloseDocumentInput,
+): Promise<InventorCommandResult<InventorCloseDocumentSummary>> {
+  const payload = JSON.stringify({
+    documentId: input.documentId ?? null,
+    saveChanges: input.saveChanges ?? false,
+  });
+
+  return runInventorJson<InventorCloseDocumentSummary>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$targetDocumentId = if ([string]::IsNullOrWhiteSpace($payload.documentId)) { $null } else { [string]$payload.documentId }
+$saveChanges = if ($null -eq $payload.saveChanges) { $false } else { [bool]$payload.saveChanges }
+$doc = if ($null -eq $targetDocumentId) { Get-ActiveDocumentRequired $app } else { Get-OpenDocumentById $app $targetDocumentId }
+
+if ($null -eq $doc) {
+  throw "No existe un documento abierto con documentId '$targetDocumentId'."
+}
+
+$summary = Get-DocumentSummary $doc
+$hasSavedPath = -not [string]::IsNullOrWhiteSpace($doc.FullFileName)
+
+if ((-not $saveChanges) -and $summary.dirty -and $hasSavedPath) {
+  throw "El documento '$([string]$doc.DisplayName)' tiene cambios sin guardar. Usa saveChanges=true o guarda primero."
+}
+
+if ($saveChanges -and (-not $hasSavedPath) -and $summary.dirty) {
+  throw "El documento '$([string]$doc.DisplayName)' no tiene ruta guardada. Usa Save As antes de cerrar con saveChanges=true."
+}
+
+$skipSave = (-not ($saveChanges -and $hasSavedPath))
+$previousSilentOperation = [bool]$app.SilentOperation
+try {
+  $app.SilentOperation = $true
+  $doc.Close([bool]$skipSave)
+} finally {
+  $app.SilentOperation = $previousSilentOperation
+}
+$activeDocument = if ($app.Documents.Count -gt 0) { Get-DocumentSummary $app.ActiveDocument } else { $null }
+
+$result = [ordered]@{
+  closedDocument = $summary
+  saveChanges = ($saveChanges -and $hasSavedPath)
+  remainingDocumentsCount = [int]$app.Documents.Count
+  activeDocument = $activeDocument
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}

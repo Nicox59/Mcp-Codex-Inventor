@@ -1,0 +1,5091 @@
+#!/usr/bin/env node
+import "dotenv/config";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import { getDefaultMultimodalModel, getMultimodalProvider } from "./openai.js";
+import { addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorLoft, createInventorPlanarSketch, createInventorProjectedView, createInventorRib, createInventorShell, createInventorSweep, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventorActiveDocument, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorDocuments, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, setInventorPartFeatureSuppressed, splitInventorBody, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
+const defaultMultimodalProvider = getMultimodalProvider();
+const defaultMultimodalModel = getDefaultMultimodalModel(defaultMultimodalProvider);
+const vector3Schema = z.tuple([z.number(), z.number(), z.number()]);
+const point2Schema = z.tuple([z.number(), z.number()]);
+const inventorDocumentSummarySchema = z.object({
+    documentId: z.string(),
+    name: z.string(),
+    fullFileName: z.string().nullable(),
+    documentType: z.number(),
+    documentTypeName: z.string(),
+    dirty: z.boolean(),
+    readOnly: z.boolean(),
+});
+const inventorUserParameterSchema = z.object({
+    name: z.string(),
+    expression: z.string(),
+    units: z.string(),
+    value: z.number(),
+    comment: z.string(),
+});
+const inventorPropertyValueSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const inventorPropertyEntrySchema = z.object({
+    name: z.string(),
+    value: inventorPropertyValueSchema,
+    valueType: z.string(),
+});
+const inventorPropertySetSchema = z.object({
+    name: z.string(),
+    internalName: z.string(),
+    properties: z.array(inventorPropertyEntrySchema),
+});
+const inventorSketchSummarySchema = z.object({
+    name: z.string(),
+    planeName: z.string(),
+    entityCount: z.number(),
+    profilesCount: z.number(),
+});
+const inventorSketchLineSchema = z.object({
+    index: z.number(),
+    construction: z.boolean(),
+    startCm: point2Schema,
+    endCm: point2Schema,
+});
+const inventorSketchCircleSchema = z.object({
+    index: z.number(),
+    construction: z.boolean(),
+    centerCm: point2Schema,
+    radiusCm: z.number(),
+});
+const inventorSketchArcSchema = z.object({
+    index: z.number(),
+    construction: z.boolean(),
+    centerCm: point2Schema,
+    startCm: point2Schema,
+    endCm: point2Schema,
+    radiusCm: z.number(),
+});
+const inventorSketchPointSchema = z.object({
+    index: z.number(),
+    holeCenter: z.boolean(),
+    pointCm: point2Schema,
+});
+const inventorSketchEllipseSchema = z.object({
+    index: z.number(),
+    construction: z.boolean(),
+    centerCm: point2Schema,
+    majorAxisVector: point2Schema,
+    majorRadiusCm: z.number(),
+    minorRadiusCm: z.number(),
+});
+const inventorSketchEllipticalArcSchema = z.object({
+    index: z.number(),
+    construction: z.boolean(),
+    centerCm: point2Schema,
+    startCm: point2Schema,
+    endCm: point2Schema,
+    majorAxisVector: point2Schema,
+    majorRadiusCm: z.number(),
+    minorRadiusCm: z.number(),
+    startAngleRadians: z.number(),
+    sweepAngleRadians: z.number(),
+});
+const inventorSketchSplineSchema = z.object({
+    index: z.number(),
+    construction: z.boolean(),
+    closed: z.boolean(),
+    fitMethod: z.number(),
+    tension: z.number(),
+    fitPointsCm: z.array(point2Schema),
+});
+const inventorSketchControlPointSplineSchema = z.object({
+    index: z.number(),
+    construction: z.boolean(),
+    closed: z.boolean(),
+    controlPointsCm: z.array(point2Schema),
+});
+const inventorSketchTextBoxSchema = z.object({
+    index: z.number(),
+    text: z.string(),
+    formattedText: z.string(),
+    fitted: z.boolean(),
+    originCm: point2Schema,
+    widthCm: z.number(),
+    heightCm: z.number(),
+    showBoundaries: z.boolean(),
+});
+const inventorSketchImageSchema = z.object({
+    index: z.number(),
+    name: z.string(),
+    imagePath: z.string().nullable(),
+    positionCm: point2Schema,
+    widthCm: z.number(),
+    heightCm: z.number(),
+    visible: z.boolean(),
+    linkedToFile: z.boolean(),
+    transparent: z.boolean(),
+});
+const inventorSketchConstraintStatusSchema = z.object({
+    code: z.number(),
+    name: z.enum(["fully_constrained", "under_constrained", "over_constrained", "unknown"]),
+});
+const inventorSketchRectangularPatternSchema = z.object({
+    index: z.number(),
+    elementCount: z.number(),
+    xCount: z.number(),
+    xSpacingExpression: z.string(),
+    yCount: z.number(),
+    ySpacingExpression: z.string(),
+    naturalXDirection: z.boolean(),
+    xDirectionSymmetric: z.boolean(),
+    naturalYDirection: z.boolean(),
+    yDirectionSymmetric: z.boolean(),
+    associative: z.boolean(),
+    fitted: z.boolean(),
+});
+const inventorSketchCircularPatternSchema = z.object({
+    index: z.number(),
+    elementCount: z.number(),
+    count: z.number(),
+    angleExpression: z.string(),
+    naturalAxisDirection: z.boolean(),
+    symmetric: z.boolean(),
+    associative: z.boolean(),
+    fitted: z.boolean(),
+});
+const inventorSketchPointReferenceSchema = z.object({
+    entityType: z.enum(["line", "circle", "arc", "point"]),
+    entityIndex: z.number().int().positive(),
+    pointRole: z.enum(["start", "end", "center", "point"]),
+});
+const inventorSketchEntityReferenceSchema = z.object({
+    entityType: z.enum(["line", "circle", "arc", "point"]),
+    entityIndex: z.number().int().positive(),
+});
+const inventorSketchConstraintSchema = z.object({
+    index: z.number(),
+    constraintType: z.string(),
+});
+const inventorSketchDimensionSchema = z.object({
+    index: z.number(),
+    dimensionType: z.string(),
+    parameterName: z.string().nullable(),
+    expression: z.string().nullable(),
+    driven: z.boolean(),
+});
+const inventorSketchTransformSchema = z.object({
+    affectedEntityCount: z.number(),
+    createdEntityCount: z.number(),
+    copy: z.boolean(),
+});
+const inventorSketchOffsetSchema = z.object({
+    affectedEntityCount: z.number(),
+    createdEntityCount: z.number(),
+    distanceCm: z.number(),
+    naturalOffsetDirection: z.boolean(),
+    includeConnectedEntities: z.boolean(),
+    createOffsetConstraints: z.boolean(),
+});
+const inventorSketchOffsetByPointSchema = z.object({
+    affectedEntityCount: z.number(),
+    createdEntityCount: z.number(),
+    offsetPointCm: point2Schema,
+    includeConnectedEntities: z.boolean(),
+    createOffsetConstraints: z.boolean(),
+});
+const inventorSketchDimensionInputSchema = z.discriminatedUnion("type", [
+    z.object({
+        type: z.literal("two_point_distance"),
+        sketchName: z.string().min(1),
+        pointOne: inventorSketchPointReferenceSchema,
+        pointTwo: inventorSketchPointReferenceSchema,
+        orientation: z.enum(["aligned", "horizontal", "vertical"]).default("aligned"),
+        textPoint: point2Schema,
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        driven: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("three_point_angle"),
+        sketchName: z.string().min(1),
+        pointOne: inventorSketchPointReferenceSchema,
+        pointTwo: inventorSketchPointReferenceSchema,
+        pointThree: inventorSketchPointReferenceSchema,
+        textPoint: point2Schema,
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        driven: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("circle_radius"),
+        sketchName: z.string().min(1),
+        circleIndex: z.number().int().positive(),
+        textPoint: point2Schema,
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        driven: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("circle_diameter"),
+        sketchName: z.string().min(1),
+        circleIndex: z.number().int().positive(),
+        textPoint: point2Schema,
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        driven: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("offset"),
+        sketchName: z.string().min(1),
+        lineIndex: z.number().int().positive(),
+        entity: inventorSketchEntityReferenceSchema,
+        textPoint: point2Schema,
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        linearDiameter: z.boolean().default(false),
+        driven: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("tangent_distance"),
+        sketchName: z.string().min(1),
+        entityOne: inventorSketchEntityReferenceSchema,
+        entityTwo: inventorSketchEntityReferenceSchema,
+        proximityPointOne: point2Schema,
+        proximityPointTwo: point2Schema,
+        textPoint: point2Schema,
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        linearDiameter: z.boolean().default(false),
+        driven: z.boolean().default(false),
+    }),
+]);
+const inventorOccurrenceSchema = z.object({
+    name: z.string(),
+    fullFileName: z.string().nullable(),
+    documentType: z.number(),
+    documentTypeName: z.string(),
+    grounded: z.boolean(),
+    suppressed: z.boolean(),
+    visible: z.boolean(),
+    translationCm: vector3Schema,
+    transformation: z.array(z.number()).length(16),
+    rangeBox: z
+        .object({
+        minPointCm: vector3Schema,
+        maxPointCm: vector3Schema,
+    })
+        .nullable(),
+    preciseRangeBox: z
+        .object({
+        minPointCm: vector3Schema,
+        maxPointCm: vector3Schema,
+    })
+        .nullable(),
+    orientedMinimumRangeBox: z
+        .object({
+        cornerPointCm: vector3Schema,
+        directionOneCm: vector3Schema,
+        directionTwoCm: vector3Schema,
+        directionThreeCm: vector3Schema,
+        lengthOneCm: z.number(),
+        lengthTwoCm: z.number(),
+        lengthThreeCm: z.number(),
+    })
+        .nullable(),
+});
+const inventorAssemblyConstraintInfoSchema = z.object({
+    name: z.string(),
+    objectTypeCode: z.number(),
+    objectTypeName: z.string().nullable(),
+    constraintType: z.string(),
+    occurrenceOne: z.string().nullable(),
+    occurrenceTwo: z.string().nullable(),
+    suppressed: z.boolean(),
+    visible: z.boolean(),
+    healthStatusCode: z.number(),
+    healthStatusName: z.string().nullable(),
+});
+const inventorAssemblyJointInfoSchema = z.object({
+    name: z.string(),
+    jointTypeCode: z.number(),
+    jointTypeName: z.string().nullable(),
+    occurrenceOne: z.string().nullable(),
+    occurrenceTwo: z.string().nullable(),
+    suppressed: z.boolean(),
+    visible: z.boolean(),
+    locked: z.boolean(),
+    healthStatusCode: z.number(),
+    healthStatusName: z.string().nullable(),
+});
+const inventorInterferenceSchema = z.object({
+    occurrenceOne: z.string(),
+    occurrenceTwo: z.string(),
+    volumeCm3: z.number(),
+    centroidCm: vector3Schema,
+    interferenceBody: z
+        .object({
+        index: z.number(),
+        faceCount: z.number(),
+        edgeCount: z.number(),
+        vertexCount: z.number(),
+        volumeCm3: z.number().nullable(),
+    })
+        .nullable(),
+});
+const inventorCaptureViewNameSchema = z.enum([
+    "front",
+    "back",
+    "left",
+    "right",
+    "top",
+    "bottom",
+    "iso_top_right",
+    "iso_top_left",
+]);
+const inventorSectionViewTypeSchema = z.enum(["half", "quarter", "three_quarter"]);
+const inventorCapturedViewSchema = z.object({
+    view: inventorCaptureViewNameSchema,
+    filePath: z.string(),
+    width: z.number(),
+    height: z.number(),
+});
+const inventorAssemblyVisibilityViewSchema = z.object({
+    view: inventorCaptureViewNameSchema,
+    visibleOccurrenceNames: z.array(z.string()),
+    hiddenOccurrenceNames: z.array(z.string()),
+    visibleCount: z.number(),
+    hiddenCount: z.number(),
+});
+const inventorOccurrenceDofSchema = z.object({
+    name: z.string(),
+    grounded: z.boolean(),
+    suppressed: z.boolean(),
+    available: z.boolean(),
+    translationDegreesCount: z.number(),
+    rotationDegreesCount: z.number(),
+    translationVectorsCm: z.array(vector3Schema),
+    rotationVectorsCm: z.array(vector3Schema),
+    dofCenterCm: vector3Schema.nullable(),
+    hasAnyDegreesOfFreedom: z.boolean(),
+    error: z.string().nullable(),
+});
+const inventorMinimumDistanceSchema = z.object({
+    occurrenceOne: z.string(),
+    occurrenceTwo: z.string(),
+    distanceCm: z.number().nullable(),
+    status: z.enum(["ok", "coincident_or_touching", "error"]),
+    error: z.string().nullable(),
+});
+const inventorPartBodyDistanceSchema = z.object({
+    bodyOneIndex: z.number(),
+    bodyTwoIndex: z.number(),
+    distanceCm: z.number().nullable(),
+    status: z.enum(["ok", "touching_or_overlapping", "error"]),
+    error: z.string().nullable(),
+});
+const inventorPartBodyValidationSchema = z.object({
+    index: z.number(),
+    faceCount: z.number(),
+    edgeCount: z.number(),
+    vertexCount: z.number(),
+    volumeCm3: z.number().nullable(),
+    rangeBox: z
+        .object({
+        minPointCm: vector3Schema,
+        maxPointCm: vector3Schema,
+    })
+        .nullable(),
+    preciseRangeBox: z
+        .object({
+        minPointCm: vector3Schema,
+        maxPointCm: vector3Schema,
+    })
+        .nullable(),
+    orientedMinimumRangeBox: z
+        .object({
+        cornerPointCm: vector3Schema,
+        directionOneCm: vector3Schema,
+        directionTwoCm: vector3Schema,
+        directionThreeCm: vector3Schema,
+        lengthOneCm: z.number(),
+        lengthTwoCm: z.number(),
+        lengthThreeCm: z.number(),
+    })
+        .nullable(),
+    volumeRatioToPrimary: z.number().nullable(),
+    distanceToPrimaryCm: z.number().nullable(),
+    distanceToPrimaryStatus: z.enum(["primary", "ok", "touching_or_overlapping", "error"]).nullable(),
+    suspiciousReasons: z.array(z.string()),
+});
+const inventorPart3dReviewFindingSchema = z.object({
+    severity: z.enum(["info", "warning", "critical"]),
+    kind: z.enum([
+        "multiple_bodies",
+        "floating_body",
+        "small_body",
+        "touching_separate_body",
+        "distance_measure_failed",
+        "visual_review_required",
+        "no_issues_detected",
+    ]),
+    bodyIndex: z.number().nullable(),
+    message: z.string(),
+    suggestedAction: z.string().nullable(),
+});
+const inventorOpenAiUsageSchema = z.object({
+    inputTokens: z.number(),
+    outputTokens: z.number(),
+    totalTokens: z.number(),
+});
+const inventorPart3dMultimodalFindingSchema = z.object({
+    severity: z.enum(["info", "warning", "critical"]),
+    confidence: z.enum(["low", "medium", "high"]),
+    title: z.string(),
+    evidence: z.string(),
+    recommendation: z.string().nullable(),
+});
+const inventorPart3dMultimodalVisualReviewSchema = z.object({
+    summary: z.string(),
+    overallRisk: z.enum(["low", "medium", "high"]),
+    referenceFit: z.enum(["high", "medium", "low", "not_provided"]),
+    referenceDeviations: z.array(z.string()),
+    implementationGaps: z.array(z.string()),
+    visualFindings: z.array(inventorPart3dMultimodalFindingSchema),
+    possibleImprovements: z.array(z.string()),
+    uncertaintyNotes: z.array(z.string()),
+});
+const inventorPart3dMultimodalPreparedImageSchema = z.object({
+    kind: z.enum(["exterior", "section"]),
+    view: inventorCaptureViewNameSchema,
+    originalFilePath: z.string(),
+    preparedFilePath: z.string(),
+    mediaType: z.string(),
+    width: z.number(),
+    height: z.number(),
+});
+const inventorPart3dMultimodalReferenceImageSchema = z.object({
+    source: z.string(),
+    sourceType: z.enum(["local_path", "url"]),
+    originalFilePath: z.string(),
+    preparedFilePath: z.string(),
+    mediaType: z.string(),
+});
+const inventorPartDesignInspectionSnapshotSchema = z.object({
+    sketchCount: z.number(),
+    featureCount: z.number(),
+    surfaceBodiesCount: z.number(),
+    userParameterCount: z.number(),
+    namedWorkFeatureCount: z.number(),
+});
+const inventorDesignReviewDecisionSchema = z.enum(["ready", "needs_revision", "blocked"]);
+const inventorDesignReviewMultimodalStatusSchema = z.enum(["used", "skipped", "unavailable", "failed"]);
+const inventorPartDesignMultimodalAuditSchema = z.object({
+    model: z.string(),
+    reviewFocus: z.string().nullable(),
+    preparedImages: z.array(inventorPart3dMultimodalPreparedImageSchema),
+    referenceImages: z.array(inventorPart3dMultimodalReferenceImageSchema),
+    summary: z.string(),
+    overallRisk: z.enum(["low", "medium", "high"]),
+    referenceFit: z.enum(["high", "medium", "low", "not_provided"]),
+    referenceDeviations: z.array(z.string()),
+    implementationGaps: z.array(z.string()),
+    visualFindings: z.array(inventorPart3dMultimodalFindingSchema),
+    possibleImprovements: z.array(z.string()),
+    uncertaintyNotes: z.array(z.string()),
+    openAiResponseId: z.string().nullable(),
+    usage: inventorOpenAiUsageSchema.nullable(),
+});
+const inventorBodyEdgeSchema = z.object({
+    index: z.number(),
+    geometryType: z.number(),
+    geometryTypeName: z.string().nullable(),
+    startPointCm: vector3Schema,
+    endPointCm: vector3Schema,
+});
+const inventorSurfaceBodySchema = z.object({
+    index: z.number(),
+    faceCount: z.number(),
+    edgeCount: z.number(),
+    vertexCount: z.number(),
+    volumeCm3: z.number().nullable(),
+});
+const inventorOccurrenceFaceSchema = z.object({
+    index: z.number(),
+    surfaceType: z.number(),
+    area: z.number(),
+    normal: vector3Schema.nullable(),
+});
+const inventorFaceSchema = inventorOccurrenceFaceSchema;
+const inventorWorkPlaneSchema = z.object({
+    name: z.string(),
+    basePlaneName: z.string(),
+    offset: z.string(),
+});
+const inventorWorkPointSchema = z.object({
+    name: z.string(),
+    locationCm: vector3Schema,
+});
+const inventorWorkAxisSchema = z.object({
+    name: z.string(),
+    pointOneName: z.string(),
+    pointTwoName: z.string(),
+    createdWorkPoints: z.array(z.string()),
+});
+const inventorPartFeatureListEntrySchema = z.object({
+    name: z.string(),
+    featureType: z.string(),
+    suppressed: z.boolean(),
+    operation: z.string().nullable(),
+    bodyCount: z.number().nullable(),
+});
+const inventorEnsureActionSchema = z.enum(["opened_existing", "reused_active", "created_new"]);
+const inventorSketchEntitySchema = z.discriminatedUnion("type", [
+    z.object({
+        type: z.literal("point"),
+        point: point2Schema,
+        holeCenter: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("line"),
+        start: point2Schema,
+        end: point2Schema,
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("rectangle"),
+        corner1: point2Schema,
+        corner2: point2Schema,
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("two_point_centered_rectangle"),
+        center: point2Schema,
+        corner: point2Schema,
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("three_point_rectangle"),
+        basePointOne: point2Schema,
+        basePointTwo: point2Schema,
+        heightPoint: point2Schema,
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("circle"),
+        center: point2Schema,
+        radius: z.number().positive(),
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("three_point_arc"),
+        start: point2Schema,
+        middle: point2Schema,
+        end: point2Schema,
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("center_start_end_arc"),
+        center: point2Schema,
+        start: point2Schema,
+        end: point2Schema,
+        counterClockwise: z.boolean().default(false),
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("polygon"),
+        sides: z.number().int().min(3),
+        center: point2Schema,
+        vertex: point2Schema,
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("straight_slot_center_to_center"),
+        start: point2Schema,
+        end: point2Schema,
+        width: z.number().positive(),
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("straight_slot_overall"),
+        start: point2Schema,
+        end: point2Schema,
+        width: z.number().positive(),
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("straight_slot_slot_center"),
+        center: point2Schema,
+        end: point2Schema,
+        width: z.number().positive(),
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("arc_slot_three_point_arc"),
+        start: point2Schema,
+        middle: point2Schema,
+        end: point2Schema,
+        width: z.number().positive(),
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("arc_slot_center_point_arc"),
+        center: point2Schema,
+        start: point2Schema,
+        sweepAngleDegrees: z.number(),
+        width: z.number().positive(),
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("ellipse"),
+        center: point2Schema,
+        majorAxisAngleDegrees: z.number(),
+        majorRadius: z.number().positive(),
+        minorRadius: z.number().positive(),
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("elliptical_arc"),
+        center: point2Schema,
+        majorAxisAngleDegrees: z.number(),
+        majorRadius: z.number().positive(),
+        minorRadius: z.number().positive(),
+        startAngleDegrees: z.number(),
+        sweepAngleDegrees: z.number(),
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("fit_spline"),
+        fitPoints: z.array(point2Schema).min(2),
+        fitMethod: z.enum(["sweet", "chord_length", "centripetal"]).optional(),
+        construction: z.boolean().default(false),
+        closed: z.boolean().optional(),
+        tension: z.number().optional(),
+    }),
+    z.object({
+        type: z.literal("control_point_spline"),
+        controlPoints: z.array(point2Schema).min(2),
+        construction: z.boolean().default(false),
+    }),
+    z.object({
+        type: z.literal("text_box_rectangle"),
+        corner1: point2Schema,
+        corner2: point2Schema,
+        text: z.string().min(1),
+        formattedText: z.string().optional(),
+    }),
+    z.object({
+        type: z.literal("text_box_fitted"),
+        origin: point2Schema,
+        text: z.string().min(1),
+        formattedText: z.string().optional(),
+    }),
+    z.object({
+        type: z.literal("sketch_image"),
+        imagePath: z.string().min(1),
+        position: point2Schema,
+        linked: z.boolean().default(true),
+        width: z.number().positive().optional(),
+        height: z.number().positive().optional(),
+        visible: z.boolean().optional(),
+        transparent: z.boolean().optional(),
+        name: z.string().min(1).optional(),
+    }),
+]);
+const server = new McpServer({
+    name: "mcp-codex",
+    version: "1.23.0",
+});
+const inventorTempDocumentIds = new Set<string>();
+function trackInventorTemporaryDocument(result: {
+    action: string;
+    requestedPath?: string | null;
+    document: { documentId: string };
+}) {
+    if (result.action === "created_new" && (result.requestedPath == null || result.requestedPath === "")) {
+        inventorTempDocumentIds.add(result.document.documentId);
+    }
+}
+function untrackInventorTemporaryDocument(documentId: string | null | undefined) {
+    if (!documentId) {
+        return;
+    }
+    inventorTempDocumentIds.delete(documentId);
+}
+function describeInventorDocumentAction(action: string) {
+    switch (action) {
+        case "opened_existing":
+            return "Documento abierto";
+        case "reused_active":
+            return "Documento reutilizado";
+        case "created_new":
+            return "Documento creado";
+    }
+}
+server.registerTool("ping", {
+    title: "Ping",
+    description: "Verifica que el servidor MCP esta vivo y responde.",
+    outputSchema: {
+        ok: z.boolean(),
+        server: z.string(),
+        version: z.string(),
+        timestamp: z.string(),
+    },
+}, async () => {
+    const structuredContent = {
+        ok: true,
+        server: "mcp-codex",
+        version: "1.23.0",
+        timestamp: new Date().toISOString(),
+    };
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Servidor ${structuredContent.server} activo en ${structuredContent.timestamp}.`,
+            },
+        ],
+        structuredContent,
+    };
+});
+server.registerTool("inventor_status", {
+    title: "Inventor Status",
+    description: "Conecta por COM a Autodesk Inventor y resume el estado de la sesion activa.",
+    outputSchema: {
+        version: z.string(),
+        visible: z.boolean(),
+        startedNewSession: z.boolean(),
+        connectedToActiveSession: z.boolean(),
+        documentsCount: z.number(),
+        activeDocument: z
+            .object(inventorDocumentSummarySchema.shape)
+            .nullable(),
+    },
+}, async () => {
+    const { result } = await getInventorStatus();
+    return {
+        content: [
+            {
+                type: "text",
+                text: [
+                    `Inventor ${result.version}`,
+                    `Visible: ${result.visible}`,
+                    `Documentos: ${result.documentsCount}`,
+                    `Activo: ${result.activeDocument?.name ?? "(ninguno)"}`,
+                ].join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_documents", {
+    title: "Inventor List Documents",
+    description: "Lista los documentos abiertos actualmente en Inventor.",
+    outputSchema: {
+        documents: z.array(inventorDocumentSummarySchema),
+    },
+}, async () => {
+    const { result } = await listInventorDocuments();
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.documents.length === 0
+                    ? "No hay documentos abiertos."
+                    : result.documents.map((doc) => `${doc.name} (${doc.documentTypeName})`).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_ensure_document", {
+    title: "Inventor Ensure Document",
+    description: "Usa el documento activo si coincide el tipo, abre uno por ruta si se indica, o crea uno nuevo solo si hace falta.",
+    inputSchema: {
+        documentType: z.enum(["part", "assembly", "drawing"]).default("part"),
+        filePath: z.string().optional(),
+        forceNew: z.boolean().default(false),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        createdDocument: inventorDocumentSummarySchema,
+        visible: z.boolean(),
+        action: inventorEnsureActionSchema,
+        requestedPath: z.string().nullable(),
+    },
+}, async ({ documentType = "part", filePath, forceNew = false }) => {
+    const { result } = await ensureInventorDocument({
+        documentType,
+        filePath,
+        forceNew,
+    });
+    trackInventorTemporaryDocument(result);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${describeInventorDocumentAction(result.action)}: ${result.document.name} (${result.document.documentTypeName})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_document", {
+    title: "Inventor Create Document",
+    description: "Reutiliza el documento activo si coincide el tipo, abre uno por ruta si se indica, o crea uno nuevo. Usa forceNew=true solo si realmente necesitas otro documento.",
+    inputSchema: {
+        documentType: z.enum(["part", "assembly", "drawing"]).default("part"),
+        filePath: z.string().optional(),
+        forceNew: z.boolean().default(false),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        createdDocument: inventorDocumentSummarySchema,
+        visible: z.boolean(),
+        action: inventorEnsureActionSchema,
+        requestedPath: z.string().nullable(),
+    },
+}, async ({ documentType = "part", filePath, forceNew = false }) => {
+    const { result } = filePath || forceNew
+        ? await ensureInventorDocument({
+            documentType,
+            filePath,
+            forceNew,
+        })
+        : await createInventorDocument(documentType);
+    trackInventorTemporaryDocument(result);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${describeInventorDocumentAction(result.action)}: ${result.document.name} (${result.document.documentTypeName})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_user_parameters", {
+    title: "Inventor List User Parameters",
+    description: "Lista los parametros de usuario del documento activo de Inventor.",
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        parameters: z.array(z.object({
+            name: z.string(),
+            expression: z.string(),
+            units: z.string(),
+            value: z.number(),
+            comment: z.string(),
+        })),
+    },
+}, async () => {
+    const { result } = await listInventorUserParameters();
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.parameters.length === 0
+                    ? `El documento ${result.document.name} no tiene parametros de usuario.`
+                    : result.parameters.map((param) => `${param.name} = ${param.expression}`).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_upsert_user_parameters", {
+    title: "Inventor Upsert User Parameters",
+    description: "Crea o actualiza parametros de usuario en el documento activo de Inventor.",
+    inputSchema: {
+        parameters: z
+            .array(z.object({
+            name: z.string().min(1),
+            expression: z.string().min(1),
+            units: z.string().optional(),
+            comment: z.string().optional(),
+        }))
+            .min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        updatedParameters: z.array(z.object({
+            name: z.string(),
+            expression: z.string(),
+            units: z.string(),
+            value: z.number(),
+            comment: z.string(),
+        })),
+    },
+}, async ({ parameters }) => {
+    const { result } = await upsertInventorUserParameters(parameters);
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.updatedParameters.map((param) => `${param.name} = ${param.expression}`).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_save_active_document_as", {
+    title: "Inventor Save Active Document As",
+    description: "Guarda el documento activo de Inventor en una ruta indicada.",
+    inputSchema: {
+        outputPath: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        savedAs: z.string(),
+    },
+}, async ({ outputPath }) => {
+    const { result } = await saveInventorActiveDocumentAs(outputPath);
+    untrackInventorTemporaryDocument(result.document.documentId);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Documento guardado en ${result.savedAs}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_close_document", {
+    title: "Inventor Close Document",
+    description: "Cierra un documento de Inventor por documentId o el activo si no se indica uno. No descarta cambios guardados del usuario por defecto.",
+    inputSchema: {
+        documentId: z.string().optional(),
+        saveChanges: z.boolean().default(false),
+    },
+    outputSchema: {
+        closedDocument: inventorDocumentSummarySchema,
+        saveChanges: z.boolean(),
+        remainingDocumentsCount: z.number(),
+        activeDocument: inventorDocumentSummarySchema.nullable(),
+    },
+}, async ({ documentId, saveChanges = false }) => {
+    const { result } = await closeInventorDocument({
+        documentId,
+        saveChanges,
+    });
+    untrackInventorTemporaryDocument(result.closedDocument.documentId);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Documento cerrado: ${result.closedDocument.name}. Restantes: ${result.remainingDocumentsCount}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_close_mcp_temp_documents", {
+    title: "Inventor Close MCP Temp Documents",
+    description: "Cierra los .ipt temporales creados por el MCP que sigan abiertos, sin tocar documentos abiertos por el usuario.",
+    inputSchema: {
+        saveChanges: z.boolean().default(false),
+    },
+    outputSchema: {
+        closedDocuments: z.array(inventorDocumentSummarySchema),
+        skippedDocumentIds: z.array(z.string()),
+        saveChanges: z.boolean(),
+        remainingTrackedTempCount: z.number(),
+    },
+}, async ({ saveChanges = false }) => {
+    const closedDocuments = [];
+    const skippedDocumentIds = [];
+    for (const documentId of [...inventorTempDocumentIds]) {
+        try {
+            const { result } = await closeInventorDocument({
+                documentId,
+                saveChanges,
+            });
+            inventorTempDocumentIds.delete(documentId);
+            closedDocuments.push(result.closedDocument);
+        }
+        catch {
+            skippedDocumentIds.push(documentId);
+        }
+    }
+    const structuredContent = {
+        closedDocuments,
+        skippedDocumentIds,
+        saveChanges,
+        remainingTrackedTempCount: inventorTempDocumentIds.size,
+    };
+    return {
+        content: [
+            {
+                type: "text",
+                text: closedDocuments.length === 0
+                    ? "No habia documentos temporales del MCP para cerrar."
+                    : `Temporales cerrados: ${closedDocuments.map((doc) => doc.name).join(", ")}`,
+            },
+        ],
+        structuredContent,
+    };
+});
+server.registerTool("inventor_get_active_document", {
+    title: "Inventor Get Active Document",
+    description: "Resume el documento activo actual de Inventor.",
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+    },
+}, async () => {
+    const { result } = await getInventorActiveDocument();
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.document.name} (${result.document.documentTypeName})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_open_document", {
+    title: "Inventor Open Document",
+    description: "Abre un archivo existente en Inventor y lo activa.",
+    inputSchema: {
+        filePath: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+    },
+}, async ({ filePath }) => {
+    const { result } = await openInventorDocument(filePath);
+    untrackInventorTemporaryDocument(result.document.documentId);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Documento abierto: ${result.document.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_inspect_active_document", {
+    title: "Inventor Inspect Active Document",
+    description: "Inspecciona el documento activo y devuelve su estructura para decidir si conviene editar, borrar o crear features.",
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        propertySets: z.array(inventorPropertySetSchema),
+        partDetails: z
+            .object({
+            workPlanes: z.array(z.object({ name: z.string() })),
+            workAxes: z.array(z.object({ name: z.string() })),
+            workPoints: z.array(z.object({ name: z.string() })),
+            sketches: z.array(inventorSketchSummarySchema),
+            extrusions: z.array(z.object({ name: z.string() })),
+            revolutions: z.array(z.object({ name: z.string() })),
+            sweeps: z.array(z.object({ name: z.string() })),
+            lofts: z.array(z.object({ name: z.string() })),
+            ribs: z.array(z.object({ name: z.string() })),
+            holes: z.array(z.object({ name: z.string() })),
+            drafts: z.array(z.object({ name: z.string() })),
+            shells: z.array(z.object({ name: z.string() })),
+            fillets: z.array(z.object({ name: z.string() })),
+            chamfers: z.array(z.object({ name: z.string() })),
+            mirrors: z.array(z.object({ name: z.string() })),
+            combines: z.array(z.object({ name: z.string() })),
+            splits: z.array(z.object({ name: z.string() })),
+            coils: z.array(z.object({ name: z.string() })),
+            rectangularPatterns: z.array(z.object({ name: z.string() })),
+            circularPatterns: z.array(z.object({ name: z.string() })),
+            surfaceBodiesCount: z.number(),
+            userParameters: z.array(inventorUserParameterSchema),
+        })
+            .nullable(),
+        assemblyDetails: z
+            .object({
+            occurrences: z.array(inventorOccurrenceSchema),
+        })
+            .nullable(),
+        drawingDetails: z
+            .object({
+            sheets: z.array(z.object({
+                name: z.string(),
+                size: z.string(),
+                drawingViews: z.array(z.object({
+                    name: z.string(),
+                    scaleString: z.string(),
+                })),
+            })),
+        })
+            .nullable(),
+    },
+}, async () => {
+    const { result } = await inspectInventorActiveDocument();
+    return {
+        content: [
+            {
+                type: "text",
+                text: [
+                    `Documento: ${result.document.name} (${result.document.documentTypeName})`,
+                    result.partDetails ? `Sketches: ${result.partDetails.sketches.length}` : null,
+                    result.assemblyDetails ? `Occurrences: ${result.assemblyDetails.occurrences.length}` : null,
+                    result.drawingDetails ? `Sheets: ${result.drawingDetails.sheets.length}` : null,
+                ]
+                    .filter(Boolean)
+                    .join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_bodies", {
+    title: "Inventor List Bodies",
+    description: "Lista los surface bodies de la pieza activa con sus conteos y volumen antes de aplicar operaciones 3D como shell, combine o split.",
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        bodies: z.array(inventorSurfaceBodySchema),
+    },
+}, async () => {
+    const { result } = await listInventorBodies();
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.bodies.length === 0
+                    ? "La pieza activa no tiene bodies."
+                    : result.bodies.map((body) => `Body ${body.index}: ${body.faceCount} faces, ${body.edgeCount} edges`).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_validate_part_3d", {
+    title: "Inventor Validate Part 3D",
+    description: "Busca inconsistencias 3D en la pieza activa, como bodies flotantes, restos pequenos o continuidad dudosa respecto del cuerpo principal. Sirve como chequeo heuristico, pero no sustituye inventor_design_with_review como gate final cuando el cambio es visual o de silueta.",
+    inputSchema: {
+        floatingBodyThresholdCm: z.number().positive().default(0.02),
+        tinyBodyVolumeRatio: z.number().positive().max(1).default(0.02),
+        outputDir: z.string().optional(),
+        captureViews: z.boolean().default(false),
+        captureSectionViews: z.boolean().default(false),
+        sectionType: inventorSectionViewTypeSchema.default("half"),
+        sectionPlane: z.enum(["xy", "xz", "yz"]).default("xy"),
+        sectionWorkPlaneName: z.string().optional(),
+        secondSectionPlane: z.enum(["xy", "xz", "yz"]).optional(),
+        secondSectionWorkPlaneName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        bodyCount: z.number(),
+        primaryBodyIndex: z.number().nullable(),
+        floatingBodyIndices: z.array(z.number()),
+        suspiciousBodyIndices: z.array(z.number()),
+        bodies: z.array(inventorPartBodyValidationSchema),
+        bodyDistances: z.array(inventorPartBodyDistanceSchema),
+        warnings: z.array(z.string()),
+        outputDir: z.string().nullable(),
+        capturedViews: z.array(inventorCapturedViewSchema),
+        capturedSectionViews: z.array(inventorCapturedViewSchema),
+    },
+}, async ({ floatingBodyThresholdCm = 0.02, tinyBodyVolumeRatio = 0.02, outputDir, captureViews = false, captureSectionViews = false, sectionType = "half", sectionPlane = "xy", sectionWorkPlaneName, secondSectionPlane, secondSectionWorkPlaneName, }) => {
+    const { result } = await validateInventorPart3d({
+        floatingBodyThresholdCm,
+        tinyBodyVolumeRatio,
+        outputDir,
+        captureViews,
+        captureSectionViews,
+        sectionType,
+        sectionPlane,
+        sectionWorkPlaneName,
+        secondSectionPlane,
+        secondSectionWorkPlaneName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.warnings.length === 0
+                    ? "No se detectaron inconsistencias 3D evidentes en la pieza."
+                    : result.warnings.join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_review_part_3d", {
+    title: "Inventor Review Part 3D",
+    description: "Ejecuta una revision compuesta de la pieza activa: validacion 3D, evidencia visual opcional y hallazgos priorizados.",
+    inputSchema: {
+        floatingBodyThresholdCm: z.number().positive().default(0.02),
+        tinyBodyVolumeRatio: z.number().positive().max(1).default(0.02),
+        outputDir: z.string().optional(),
+        captureViews: z.boolean().default(true),
+        captureSectionViews: z.boolean().default(true),
+        sectionType: inventorSectionViewTypeSchema.default("half"),
+        sectionPlane: z.enum(["xy", "xz", "yz"]).default("xy"),
+        sectionWorkPlaneName: z.string().optional(),
+        secondSectionPlane: z.enum(["xy", "xz", "yz"]).optional(),
+        secondSectionWorkPlaneName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        summary: z.string(),
+        findings: z.array(inventorPart3dReviewFindingSchema),
+        recommendedNextSteps: z.array(z.string()),
+        validation: z.object({
+            document: inventorDocumentSummarySchema,
+            bodyCount: z.number(),
+            primaryBodyIndex: z.number().nullable(),
+            floatingBodyIndices: z.array(z.number()),
+            suspiciousBodyIndices: z.array(z.number()),
+            bodies: z.array(inventorPartBodyValidationSchema),
+            bodyDistances: z.array(inventorPartBodyDistanceSchema),
+            warnings: z.array(z.string()),
+            outputDir: z.string().nullable(),
+            capturedViews: z.array(inventorCapturedViewSchema),
+            capturedSectionViews: z.array(inventorCapturedViewSchema),
+        }),
+    },
+}, async ({ floatingBodyThresholdCm = 0.02, tinyBodyVolumeRatio = 0.02, outputDir, captureViews = true, captureSectionViews = true, sectionType = "half", sectionPlane = "xy", sectionWorkPlaneName, secondSectionPlane, secondSectionWorkPlaneName, }) => {
+    const { result } = await reviewInventorPart3d({
+        floatingBodyThresholdCm,
+        tinyBodyVolumeRatio,
+        outputDir,
+        captureViews,
+        captureSectionViews,
+        sectionType,
+        sectionPlane,
+        sectionWorkPlaneName,
+        secondSectionPlane,
+        secondSectionWorkPlaneName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.findings.length === 0
+                    ? result.summary
+                    : `${result.summary}\n${result.findings.map((finding) => `- [${finding.severity}] ${finding.message}`).join("\n")}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_multimodal_review_part_3d", {
+    title: "Inventor Multimodal Review Part 3D",
+    description: "Ejecuta la revision 3D de la pieza activa, genera vistas y secciones, y luego pide al proveedor multimodal configurado, por defecto Ollama local, una auditoria visual para detectar inconsistencias, mejoras posibles y desajustes contra referencias visuales.",
+    inputSchema: {
+        floatingBodyThresholdCm: z.number().positive().default(0.02),
+        tinyBodyVolumeRatio: z.number().positive().max(1).default(0.02),
+        outputDir: z.string().optional(),
+        captureViews: z.boolean().default(true),
+        captureSectionViews: z.boolean().default(true),
+        sectionType: inventorSectionViewTypeSchema.default("half"),
+        sectionPlane: z.enum(["xy", "xz", "yz"]).default("xy"),
+        sectionWorkPlaneName: z.string().optional(),
+        secondSectionPlane: z.enum(["xy", "xz", "yz"]).optional(),
+        secondSectionWorkPlaneName: z.string().optional(),
+        reviewFocus: z.string().optional(),
+        referenceImagePaths: z.array(z.string()).default([]),
+        referenceImageUrls: z.array(z.string().url()).default([]),
+        model: z.string().default(defaultMultimodalModel),
+        maxImages: z.number().int().positive().max(16).default(12),
+        maxOutputTokens: z.number().int().positive().max(4000).default(1800),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        model: z.string(),
+        reviewFocus: z.string().nullable(),
+        outputDir: z.string(),
+        preparedImages: z.array(inventorPart3dMultimodalPreparedImageSchema),
+        referenceImages: z.array(inventorPart3dMultimodalReferenceImageSchema),
+        heuristicReview: z.object({
+            document: inventorDocumentSummarySchema,
+            summary: z.string(),
+            findings: z.array(inventorPart3dReviewFindingSchema),
+            recommendedNextSteps: z.array(z.string()),
+            validation: z.object({
+                document: inventorDocumentSummarySchema,
+                bodyCount: z.number(),
+                primaryBodyIndex: z.number().nullable(),
+                floatingBodyIndices: z.array(z.number()),
+                suspiciousBodyIndices: z.array(z.number()),
+                bodies: z.array(inventorPartBodyValidationSchema),
+                bodyDistances: z.array(inventorPartBodyDistanceSchema),
+                warnings: z.array(z.string()),
+                outputDir: z.string().nullable(),
+                capturedViews: z.array(inventorCapturedViewSchema),
+                capturedSectionViews: z.array(inventorCapturedViewSchema),
+            }),
+        }),
+        multimodalReview: inventorPart3dMultimodalVisualReviewSchema,
+        combinedRecommendedNextSteps: z.array(z.string()),
+        openAiResponseId: z.string().nullable(),
+        usage: inventorOpenAiUsageSchema.nullable(),
+    },
+}, async ({ floatingBodyThresholdCm = 0.02, tinyBodyVolumeRatio = 0.02, outputDir, captureViews = true, captureSectionViews = true, sectionType = "half", sectionPlane = "xy", sectionWorkPlaneName, secondSectionPlane, secondSectionWorkPlaneName, reviewFocus, referenceImagePaths = [], referenceImageUrls = [], model = defaultMultimodalModel, maxImages = 12, maxOutputTokens = 1800, }) => {
+    const { result } = await multimodalReviewInventorPart3d({
+        floatingBodyThresholdCm,
+        tinyBodyVolumeRatio,
+        outputDir,
+        captureViews,
+        captureSectionViews,
+        sectionType,
+        sectionPlane,
+        sectionWorkPlaneName,
+        secondSectionPlane,
+        secondSectionWorkPlaneName,
+        reviewFocus,
+        referenceImagePaths,
+        referenceImageUrls,
+        model,
+        maxImages,
+        maxOutputTokens,
+    });
+    const visualFindingsText = result.multimodalReview.visualFindings.length === 0
+        ? "Sin hallazgos visuales multimodales."
+        : result.multimodalReview.visualFindings
+            .map((finding) => `- [${finding.severity}/${finding.confidence}] ${finding.title}: ${finding.evidence}`)
+            .join("\n");
+    return {
+        content: [
+            {
+                type: "text",
+                text: [
+                    `Modelo: ${result.model}`,
+                    `Resumen visual: ${result.multimodalReview.summary}`,
+                    `Ajuste respecto de referencias: ${result.multimodalReview.referenceFit}`,
+                    result.multimodalReview.implementationGaps.length > 0
+                        ? result.multimodalReview.implementationGaps.map((gap) => `- [gap] ${gap}`).join("\n")
+                        : null,
+                    visualFindingsText,
+                ].join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_design_with_review", {
+    title: "Inventor Design With Review",
+    description: "Ejecuta un checkpoint estricto de modelado sobre la pieza activa: inspeccion, revision 3D, auditoria multimodal opcional con referencias visuales y una decision explicita sobre si puede seguir o debe corregirse. Debe usarse como ultima verificacion antes de afirmar que una pieza quedo terminada o corregida.",
+    inputSchema: {
+        stageDescription: z.string().optional(),
+        floatingBodyThresholdCm: z.number().positive().default(0.02),
+        tinyBodyVolumeRatio: z.number().positive().max(1).default(0.02),
+        outputDir: z.string().optional(),
+        captureViews: z.boolean().default(true),
+        captureSectionViews: z.boolean().default(true),
+        sectionType: inventorSectionViewTypeSchema.default("half"),
+        sectionPlane: z.enum(["xy", "xz", "yz"]).default("xy"),
+        sectionWorkPlaneName: z.string().optional(),
+        secondSectionPlane: z.enum(["xy", "xz", "yz"]).optional(),
+        secondSectionWorkPlaneName: z.string().optional(),
+        useMultimodal: z.boolean().default(true),
+        reviewFocus: z.string().optional(),
+        referenceImagePaths: z.array(z.string()).default([]),
+        referenceImageUrls: z.array(z.string().url()).default([]),
+        model: z.string().default(defaultMultimodalModel),
+        maxImages: z.number().int().positive().max(16).default(12),
+        maxOutputTokens: z.number().int().positive().max(4000).default(1800),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        stageDescription: z.string().nullable(),
+        decision: inventorDesignReviewDecisionSchema,
+        summary: z.string(),
+        inspectionSnapshot: inventorPartDesignInspectionSnapshotSchema,
+        multimodalStatus: inventorDesignReviewMultimodalStatusSchema,
+        multimodalError: z.string().nullable(),
+        blockingReasons: z.array(z.string()),
+        cautionReasons: z.array(z.string()),
+        recommendedActions: z.array(z.string()),
+        heuristicReview: z.object({
+            document: inventorDocumentSummarySchema,
+            summary: z.string(),
+            findings: z.array(inventorPart3dReviewFindingSchema),
+            recommendedNextSteps: z.array(z.string()),
+            validation: z.object({
+                document: inventorDocumentSummarySchema,
+                bodyCount: z.number(),
+                primaryBodyIndex: z.number().nullable(),
+                floatingBodyIndices: z.array(z.number()),
+                suspiciousBodyIndices: z.array(z.number()),
+                bodies: z.array(inventorPartBodyValidationSchema),
+                bodyDistances: z.array(inventorPartBodyDistanceSchema),
+                warnings: z.array(z.string()),
+                outputDir: z.string().nullable(),
+                capturedViews: z.array(inventorCapturedViewSchema),
+                capturedSectionViews: z.array(inventorCapturedViewSchema),
+            }),
+        }),
+        multimodalAudit: inventorPartDesignMultimodalAuditSchema.nullable(),
+    },
+}, async ({ stageDescription, floatingBodyThresholdCm = 0.02, tinyBodyVolumeRatio = 0.02, outputDir, captureViews = true, captureSectionViews = true, sectionType = "half", sectionPlane = "xy", sectionWorkPlaneName, secondSectionPlane, secondSectionWorkPlaneName, useMultimodal = true, reviewFocus, referenceImagePaths = [], referenceImageUrls = [], model = defaultMultimodalModel, maxImages = 12, maxOutputTokens = 1800, }) => {
+    const { result } = await designWithReviewInventorPart({
+        stageDescription,
+        floatingBodyThresholdCm,
+        tinyBodyVolumeRatio,
+        outputDir,
+        captureViews,
+        captureSectionViews,
+        sectionType,
+        sectionPlane,
+        sectionWorkPlaneName,
+        secondSectionPlane,
+        secondSectionWorkPlaneName,
+        useMultimodal,
+        reviewFocus,
+        referenceImagePaths,
+        referenceImageUrls,
+        model,
+        maxImages,
+        maxOutputTokens,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: [
+                    result.summary,
+                    result.blockingReasons.length > 0
+                        ? result.blockingReasons.map((reason) => `- [blocked] ${reason}`).join("\n")
+                        : null,
+                    result.cautionReasons.length > 0
+                        ? result.cautionReasons.map((reason) => `- [warning] ${reason}`).join("\n")
+                        : null,
+                ]
+                    .filter(Boolean)
+                    .join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_part_features", {
+    title: "Inventor List Part Features",
+    description: "Lista las features de la pieza activa con tipo, estado suppressed y operacion para ayudar a decidir entre editar, suprimir, borrar o crear.",
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        features: z.array(inventorPartFeatureListEntrySchema),
+    },
+}, async () => {
+    const { result } = await listInventorPartFeatures();
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.features.length === 0
+                    ? "La pieza activa no tiene features."
+                    : result.features.map((feature) => `${feature.name} [${feature.featureType}]`).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_rename_part_feature", {
+    title: "Inventor Rename Part Feature",
+    description: "Renombra una feature existente de la pieza activa para que el arbol sea mas estable entre iteraciones.",
+    inputSchema: {
+        featureName: z.string().min(1),
+        newName: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: inventorPartFeatureListEntrySchema,
+    },
+}, async ({ featureName, newName }) => {
+    const { result } = await renameInventorPartFeature({
+        featureName,
+        newName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Feature renombrada: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_set_part_feature_suppressed", {
+    title: "Inventor Set Part Feature Suppressed",
+    description: "Suprime o reactiva una feature existente de la pieza activa sin recrear el documento.",
+    inputSchema: {
+        featureName: z.string().min(1),
+        suppressed: z.boolean(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: inventorPartFeatureListEntrySchema,
+    },
+}, async ({ featureName, suppressed }) => {
+    const { result } = await setInventorPartFeatureSuppressed({
+        featureName,
+        suppressed,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.feature.name}: suppressed=${result.feature.suppressed}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_delete_part_feature", {
+    title: "Inventor Delete Part Feature",
+    description: "Elimina una feature existente de la pieza activa. Prefiere editar o suprimir primero cuando la iteracion no requiera borrarla.",
+    inputSchema: {
+        featureName: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        deletedFeatureName: z.string(),
+    },
+}, async ({ featureName }) => {
+    const { result } = await deleteInventorPartFeature({
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Feature eliminada: ${result.deletedFeatureName}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_property_sets", {
+    title: "Inventor List Property Sets",
+    description: "Lista todas las property sets e iProperties del documento activo.",
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        propertySets: z.array(inventorPropertySetSchema),
+    },
+}, async () => {
+    const { result } = await listInventorPropertySets();
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.propertySets.map((set) => `${set.name}: ${set.properties.length} propiedades`).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_upsert_custom_properties", {
+    title: "Inventor Upsert Custom Properties",
+    description: "Crea o actualiza propiedades personalizadas en el documento activo.",
+    inputSchema: {
+        properties: z
+            .array(z.object({
+            name: z.string().min(1),
+            value: inventorPropertyValueSchema,
+        }))
+            .min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        updatedProperties: z.array(inventorPropertyEntrySchema),
+    },
+}, async ({ properties }) => {
+    const { result } = await upsertInventorCustomProperties(properties);
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.updatedProperties.map((property) => `${property.name} = ${property.value}`).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_sketches", {
+    title: "Inventor List Sketches",
+    description: "Lista los sketches de la pieza activa para elegir sobre cual iterar sin crear otro.",
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketches: z.array(inventorSketchSummarySchema),
+    },
+}, async () => {
+    const { result } = await listInventorSketches();
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.sketches.length === 0
+                    ? "La pieza activa no tiene sketches."
+                    : result.sketches.map((sketch) => `${sketch.name}: ${sketch.entityCount} entidades`).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_inspect_sketch", {
+    title: "Inventor Inspect Sketch",
+    description: "Inspecciona un sketch existente y devuelve su diagnostico, curvas, texto, imagenes y patrones para poder editarlo sobre el mismo .ipt.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        constraintStatus: inventorSketchConstraintStatusSchema,
+        points: z.array(inventorSketchPointSchema),
+        lines: z.array(inventorSketchLineSchema),
+        circles: z.array(inventorSketchCircleSchema),
+        arcs: z.array(inventorSketchArcSchema),
+        ellipses: z.array(inventorSketchEllipseSchema),
+        ellipticalArcs: z.array(inventorSketchEllipticalArcSchema),
+        splines: z.array(inventorSketchSplineSchema),
+        controlPointSplines: z.array(inventorSketchControlPointSplineSchema),
+        textBoxes: z.array(inventorSketchTextBoxSchema),
+        sketchImages: z.array(inventorSketchImageSchema),
+        rectangularPatterns: z.array(inventorSketchRectangularPatternSchema),
+        circularPatterns: z.array(inventorSketchCircularPatternSchema),
+    },
+}, async ({ sketchName }) => {
+    const { result } = await inspectInventorSketch(sketchName);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: estado=${result.constraintStatus.name}, ${result.points.length} puntos, ${result.lines.length} lineas, ${result.circles.length} circulos, ${result.arcs.length} arcos, ${result.ellipses.length} elipses, ${result.ellipticalArcs.length} arcos elipticos, ${result.splines.length} splines, ${result.controlPointSplines.length} control point splines, ${result.textBoxes.length} textos, ${result.sketchImages.length} imagenes, ${result.rectangularPatterns.length} patrones rectangulares y ${result.circularPatterns.length} patrones circulares`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_rename_sketch", {
+    title: "Inventor Rename Sketch",
+    description: "Renombra un sketch existente para estabilizar las referencias entre iteraciones.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        newName: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+    },
+}, async ({ sketchName, newName }) => {
+    const { result } = await renameInventorSketch({
+        sketchName,
+        newName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Sketch renombrado: ${result.sketch.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_delete_sketch", {
+    title: "Inventor Delete Sketch",
+    description: "Borra un sketch completo de la pieza activa. Si el sketch esta referenciado por features existentes, Inventor puede rechazar el borrado.",
+    inputSchema: {
+        name: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        deletedSketchName: z.string(),
+    },
+}, async ({ name }) => {
+    const { result } = await deleteInventorSketch({ name });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Sketch borrado: ${result.deletedSketchName}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_planar_sketch", {
+    title: "Inventor Create Planar Sketch",
+    description: "Crea un sketch 2D en una pieza activa usando puntos, lineas, rectangulos, slots, poligonos, arcos, elipses, splines, texto, imagenes y circulos parametrizados.",
+    inputSchema: {
+        sketchName: z.string().optional(),
+        plane: z.enum(["xy", "xz", "yz"]).default("xy"),
+        workPlaneName: z.string().optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        entities: z.array(inventorSketchEntitySchema).min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+    },
+}, async ({ sketchName, plane = "xy", workPlaneName, units = "mm", entities }) => {
+    const { result } = await createInventorPlanarSketch({
+        sketchName,
+        plane,
+        workPlaneName,
+        units,
+        entities,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Sketch ${result.sketch.name} creado en ${result.sketch.planeName} con ${result.sketch.entityCount} entidades.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_entities", {
+    title: "Inventor Add Sketch Entities",
+    description: "Agrega puntos, lineas, rectangulos, slots, poligonos, arcos, elipses, splines, texto, imagenes o circulos a un sketch existente del documento activo.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        entities: z.array(inventorSketchEntitySchema).min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        addedEntityCount: z.number(),
+    },
+}, async ({ sketchName, units = "mm", entities }) => {
+    const { result } = await addInventorSketchEntities({
+        sketchName,
+        units,
+        entities,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: ${result.addedEntityCount} entidades agregadas.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_delete_sketch_entities", {
+    title: "Inventor Delete Sketch Entities",
+    description: "Borra puntos, lineas, circulos, arcos, elipses, splines, textos e imagenes de un sketch existente usando indices por coleccion, sin recrear el sketch.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        pointIndices: z.array(z.number().int().positive()).optional(),
+        lineIndices: z.array(z.number().int().positive()).optional(),
+        circleIndices: z.array(z.number().int().positive()).optional(),
+        arcIndices: z.array(z.number().int().positive()).optional(),
+        ellipseIndices: z.array(z.number().int().positive()).optional(),
+        ellipticalArcIndices: z.array(z.number().int().positive()).optional(),
+        splineIndices: z.array(z.number().int().positive()).optional(),
+        controlPointSplineIndices: z.array(z.number().int().positive()).optional(),
+        textBoxIndices: z.array(z.number().int().positive()).optional(),
+        sketchImageIndices: z.array(z.number().int().positive()).optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        deletedPointCount: z.number(),
+        deletedLineCount: z.number(),
+        deletedCircleCount: z.number(),
+        deletedArcCount: z.number(),
+        deletedEllipseCount: z.number(),
+        deletedEllipticalArcCount: z.number(),
+        deletedSplineCount: z.number(),
+        deletedControlPointSplineCount: z.number(),
+        deletedTextBoxCount: z.number(),
+        deletedSketchImageCount: z.number(),
+    },
+}, async ({ sketchName, pointIndices, lineIndices, circleIndices, arcIndices, ellipseIndices, ellipticalArcIndices, splineIndices, controlPointSplineIndices, textBoxIndices, sketchImageIndices, }) => {
+    const { result } = await deleteInventorSketchEntities({
+        sketchName,
+        pointIndices,
+        lineIndices,
+        circleIndices,
+        arcIndices,
+        ellipseIndices,
+        ellipticalArcIndices,
+        splineIndices,
+        controlPointSplineIndices,
+        textBoxIndices,
+        sketchImageIndices,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: ${result.deletedPointCount} puntos, ${result.deletedLineCount} lineas, ${result.deletedCircleCount} circulos, ${result.deletedArcCount} arcos, ${result.deletedEllipseCount} elipses, ${result.deletedEllipticalArcCount} arcos elipticos, ${result.deletedSplineCount} splines, ${result.deletedControlPointSplineCount} control point splines, ${result.deletedTextBoxCount} textos y ${result.deletedSketchImageCount} imagenes borrados.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_sketch_point", {
+    title: "Inventor Edit Sketch Point",
+    description: "Edita un punto de sketch existente moviendolo o cambiando su estado holeCenter.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        pointIndex: z.number().int().positive(),
+        point: point2Schema.optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        holeCenter: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        point: inventorSketchPointSchema,
+    },
+}, async ({ sketchName, pointIndex, point, units = "mm", holeCenter }) => {
+    const { result } = await editInventorSketchPoint({
+        sketchName,
+        pointIndex,
+        point,
+        units,
+        holeCenter,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: punto ${result.point.index} editado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_sketch_line", {
+    title: "Inventor Edit Sketch Line",
+    description: "Edita una linea existente dentro de un sketch del documento activo moviendo sus puntos o cambiando construction.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        lineIndex: z.number().int().positive(),
+        start: point2Schema.optional(),
+        end: point2Schema.optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        construction: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        line: inventorSketchLineSchema,
+    },
+}, async ({ sketchName, lineIndex, start, end, units = "mm", construction }) => {
+    const { result } = await editInventorSketchLine({
+        sketchName,
+        lineIndex,
+        start,
+        end,
+        units,
+        construction,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: linea ${result.line.index} editada.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_sketch_circle", {
+    title: "Inventor Edit Sketch Circle",
+    description: "Edita un circulo existente dentro de un sketch del documento activo cambiando centro, radio o construction.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        circleIndex: z.number().int().positive(),
+        center: point2Schema.optional(),
+        radius: z.number().positive().optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        construction: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        circle: inventorSketchCircleSchema,
+    },
+}, async ({ sketchName, circleIndex, center, radius, units = "mm", construction }) => {
+    const { result } = await editInventorSketchCircle({
+        sketchName,
+        circleIndex,
+        center,
+        radius,
+        units,
+        construction,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: circulo ${result.circle.index} editado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_sketch_arc", {
+    title: "Inventor Edit Sketch Arc",
+    description: "Edita un arco existente dentro de un sketch del documento activo moviendo centro, inicio o fin.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        arcIndex: z.number().int().positive(),
+        center: point2Schema.optional(),
+        start: point2Schema.optional(),
+        end: point2Schema.optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        construction: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        arc: inventorSketchArcSchema,
+    },
+}, async ({ sketchName, arcIndex, center, start, end, units = "mm", construction }) => {
+    const { result } = await editInventorSketchArc({
+        sketchName,
+        arcIndex,
+        center,
+        start,
+        end,
+        units,
+        construction,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: arco ${result.arc.index} editado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_sketch_ellipse", {
+    title: "Inventor Edit Sketch Ellipse",
+    description: "Edita una elipse existente dentro de un sketch del documento activo cambiando centro, radios o construction.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        ellipseIndex: z.number().int().positive(),
+        center: point2Schema.optional(),
+        majorRadius: z.number().positive().optional(),
+        minorRadius: z.number().positive().optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        construction: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        ellipse: inventorSketchEllipseSchema,
+    },
+}, async ({ sketchName, ellipseIndex, center, majorRadius, minorRadius, units = "mm", construction }) => {
+    const { result } = await editInventorSketchEllipse({
+        sketchName,
+        ellipseIndex,
+        center,
+        majorRadius,
+        minorRadius,
+        units,
+        construction,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: elipse ${result.ellipse.index} editada.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_sketch_elliptical_arc", {
+    title: "Inventor Edit Sketch Elliptical Arc",
+    description: "Edita un arco eliptico existente dentro de un sketch del documento activo cambiando centro, radios o construction.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        ellipticalArcIndex: z.number().int().positive(),
+        center: point2Schema.optional(),
+        majorRadius: z.number().positive().optional(),
+        minorRadius: z.number().positive().optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        construction: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        ellipticalArc: inventorSketchEllipticalArcSchema,
+    },
+}, async ({ sketchName, ellipticalArcIndex, center, majorRadius, minorRadius, units = "mm", construction }) => {
+    const { result } = await editInventorSketchEllipticalArc({
+        sketchName,
+        ellipticalArcIndex,
+        center,
+        majorRadius,
+        minorRadius,
+        units,
+        construction,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: arco eliptico ${result.ellipticalArc.index} editado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_sketch_spline", {
+    title: "Inventor Edit Sketch Spline",
+    description: "Edita una fit spline existente dentro de un sketch cambiando construction, closed o tension.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        splineIndex: z.number().int().positive(),
+        construction: z.boolean().optional(),
+        closed: z.boolean().optional(),
+        tension: z.number().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        spline: inventorSketchSplineSchema,
+    },
+}, async ({ sketchName, splineIndex, construction, closed, tension }) => {
+    const { result } = await editInventorSketchSpline({
+        sketchName,
+        splineIndex,
+        construction,
+        closed,
+        tension,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: spline ${result.spline.index} editada.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_sketch_control_point_spline", {
+    title: "Inventor Edit Sketch Control Point Spline",
+    description: "Edita una control point spline existente dentro de un sketch cambiando construction.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        controlPointSplineIndex: z.number().int().positive(),
+        construction: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        controlPointSpline: inventorSketchControlPointSplineSchema,
+    },
+}, async ({ sketchName, controlPointSplineIndex, construction }) => {
+    const { result } = await editInventorSketchControlPointSpline({
+        sketchName,
+        controlPointSplineIndex,
+        construction,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: control point spline ${result.controlPointSpline.index} editada.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_sketch_text_box", {
+    title: "Inventor Edit Sketch Text Box",
+    description: "Edita un text box existente dentro de un sketch cambiando texto, origen, tamano o boundaries.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        textBoxIndex: z.number().int().positive(),
+        text: z.string().optional(),
+        formattedText: z.string().optional(),
+        origin: point2Schema.optional(),
+        width: z.number().positive().optional(),
+        height: z.number().positive().optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        showBoundaries: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        textBox: inventorSketchTextBoxSchema,
+    },
+}, async ({ sketchName, textBoxIndex, text, formattedText, origin, width, height, units = "mm", showBoundaries }) => {
+    const { result } = await editInventorSketchTextBox({
+        sketchName,
+        textBoxIndex,
+        text,
+        formattedText,
+        origin,
+        width,
+        height,
+        units,
+        showBoundaries,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: text box ${result.textBox.index} editado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_sketch_image", {
+    title: "Inventor Edit Sketch Image",
+    description: "Edita una imagen de sketch existente cambiando posicion, tamano, visibilidad o transparencia.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        sketchImageIndex: z.number().int().positive(),
+        position: point2Schema.optional(),
+        width: z.number().positive().optional(),
+        height: z.number().positive().optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        visible: z.boolean().optional(),
+        transparent: z.boolean().optional(),
+        name: z.string().min(1).optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        sketchImage: inventorSketchImageSchema,
+    },
+}, async ({ sketchName, sketchImageIndex, position, width, height, units = "mm", visible, transparent, name }) => {
+    const { result } = await editInventorSketchImage({
+        sketchName,
+        sketchImageIndex,
+        position,
+        width,
+        height,
+        units,
+        visible,
+        transparent,
+        name,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: imagen ${result.sketchImage.index} editada.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_move_sketch_objects", {
+    title: "Inventor Move Sketch Objects",
+    description: "Mueve entidades 2D existentes dentro de un sketch, opcionalmente copiandolas.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        entities: z.array(inventorSketchEntityReferenceSchema).min(1),
+        vector: point2Schema,
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        copy: z.boolean().default(false),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        transform: inventorSketchTransformSchema,
+    },
+}, async ({ sketchName, entities, vector, units = "mm", copy = false }) => {
+    const { result } = await moveInventorSketchObjects({
+        sketchName,
+        entities,
+        vector,
+        units,
+        copy,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: ${result.transform.affectedEntityCount} entidades movidas.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_rotate_sketch_objects", {
+    title: "Inventor Rotate Sketch Objects",
+    description: "Rota entidades 2D existentes dentro de un sketch, opcionalmente copiandolas.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        entities: z.array(inventorSketchEntityReferenceSchema).min(1),
+        center: point2Schema,
+        angleDegrees: z.number(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        copy: z.boolean().default(false),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        transform: inventorSketchTransformSchema,
+    },
+}, async ({ sketchName, entities, center, angleDegrees, units = "mm", copy = false }) => {
+    const { result } = await rotateInventorSketchObjects({
+        sketchName,
+        entities,
+        center,
+        angleDegrees,
+        units,
+        copy,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: ${result.transform.affectedEntityCount} entidades rotadas.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_offset_sketch_entities", {
+    title: "Inventor Offset Sketch Entities",
+    description: "Genera offset 2D de entidades del sketch a una distancia fija.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        entities: z.array(inventorSketchEntityReferenceSchema).min(1),
+        distance: z.number().positive(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        naturalOffsetDirection: z.boolean().default(true),
+        includeConnectedEntities: z.boolean().default(false),
+        createOffsetConstraints: z.boolean().default(true),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        offset: inventorSketchOffsetSchema,
+    },
+}, async ({ sketchName, entities, distance, units = "mm", naturalOffsetDirection = true, includeConnectedEntities = false, createOffsetConstraints = true, }) => {
+    const { result } = await offsetInventorSketchEntities({
+        sketchName,
+        entities,
+        distance,
+        units,
+        naturalOffsetDirection,
+        includeConnectedEntities,
+        createOffsetConstraints,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: offset creado para ${result.offset.affectedEntityCount} entidades.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_offset_sketch_entities_to_point", {
+    title: "Inventor Offset Sketch Entities To Point",
+    description: "Genera offset 2D de entidades del sketch usando un punto objetivo para definir el lado del offset.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        entities: z.array(inventorSketchEntityReferenceSchema).min(1),
+        offsetPoint: point2Schema,
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        includeConnectedEntities: z.boolean().default(false),
+        createOffsetConstraints: z.boolean().default(true),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        offset: inventorSketchOffsetByPointSchema,
+    },
+}, async ({ sketchName, entities, offsetPoint, units = "mm", includeConnectedEntities = false, createOffsetConstraints = true, }) => {
+    const { result } = await offsetInventorSketchEntitiesByPoint({
+        sketchName,
+        entities,
+        offsetPoint,
+        units,
+        includeConnectedEntities,
+        createOffsetConstraints,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: offset por punto creado para ${result.offset.affectedEntityCount} entidades.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_fillet", {
+    title: "Inventor Add Sketch Fillet",
+    description: "Crea un fillet 2D entre dos lineas existentes del sketch activo.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        lineIndexOne: z.number().int().positive(),
+        lineIndexTwo: z.number().int().positive(),
+        nearPointOne: point2Schema,
+        nearPointTwo: point2Schema,
+        radius: z.number().positive(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        arc: inventorSketchArcSchema,
+    },
+}, async ({ sketchName, lineIndexOne, lineIndexTwo, nearPointOne, nearPointTwo, radius, units = "mm" }) => {
+    const { result } = await addInventorSketchFillet({
+        sketchName,
+        lineIndexOne,
+        lineIndexTwo,
+        nearPointOne,
+        nearPointTwo,
+        radius,
+        units,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: fillet 2D creado como arco ${result.arc.index}.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_pattern_sketch_rectangular", {
+    title: "Inventor Pattern Sketch Rectangular",
+    description: "Crea un patron rectangular dentro de un sketch a partir de entidades 2D existentes.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        entities: z.array(inventorSketchEntityReferenceSchema).min(1),
+        xDirectionEntity: inventorSketchEntityReferenceSchema,
+        xCount: z.number().int().min(1),
+        xSpacing: z.number().nonnegative(),
+        yDirectionEntity: inventorSketchEntityReferenceSchema.optional(),
+        yCount: z.number().int().min(1).optional(),
+        ySpacing: z.number().nonnegative().optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        naturalXDirection: z.boolean().default(true),
+        xDirectionSymmetric: z.boolean().default(false),
+        naturalYDirection: z.boolean().default(true),
+        yDirectionSymmetric: z.boolean().default(false),
+        associative: z.boolean().default(true),
+        fitted: z.boolean().default(false),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        pattern: inventorSketchRectangularPatternSchema,
+    },
+}, async ({ sketchName, entities, xDirectionEntity, xCount, xSpacing, yDirectionEntity, yCount, ySpacing, units = "mm", naturalXDirection = true, xDirectionSymmetric = false, naturalYDirection = true, yDirectionSymmetric = false, associative = true, fitted = false, }) => {
+    const { result } = await rectangularPatternInventorSketch({
+        sketchName,
+        entities,
+        xDirectionEntity,
+        xCount,
+        xSpacing,
+        yDirectionEntity,
+        yCount,
+        ySpacing,
+        units,
+        naturalXDirection,
+        xDirectionSymmetric,
+        naturalYDirection,
+        yDirectionSymmetric,
+        associative,
+        fitted,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: patron rectangular ${result.pattern.index} creado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_sketch_pattern_rectangular", {
+    title: "Inventor Edit Sketch Pattern Rectangular",
+    description: "Edita conteos, separaciones y banderas de un patron rectangular existente dentro del sketch.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        patternIndex: z.number().int().positive(),
+        xCount: z.number().int().min(1).optional(),
+        xSpacing: z.number().nonnegative().optional(),
+        yCount: z.number().int().min(1).optional(),
+        ySpacing: z.number().nonnegative().optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        naturalXDirection: z.boolean().optional(),
+        xDirectionSymmetric: z.boolean().optional(),
+        naturalYDirection: z.boolean().optional(),
+        yDirectionSymmetric: z.boolean().optional(),
+        associative: z.boolean().optional(),
+        fitted: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        pattern: inventorSketchRectangularPatternSchema,
+    },
+}, async ({ sketchName, patternIndex, xCount, xSpacing, yCount, ySpacing, units = "mm", naturalXDirection, xDirectionSymmetric, naturalYDirection, yDirectionSymmetric, associative, fitted, }) => {
+    const { result } = await editInventorSketchRectangularPattern({
+        sketchName,
+        patternIndex,
+        xCount,
+        xSpacing,
+        yCount,
+        ySpacing,
+        units,
+        naturalXDirection,
+        xDirectionSymmetric,
+        naturalYDirection,
+        yDirectionSymmetric,
+        associative,
+        fitted,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: patron rectangular ${result.pattern.index} editado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_pattern_sketch_circular", {
+    title: "Inventor Pattern Sketch Circular",
+    description: "Crea un patron circular dentro de un sketch a partir de entidades 2D existentes.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        entities: z.array(inventorSketchEntityReferenceSchema).min(1),
+        axisEntity: inventorSketchEntityReferenceSchema,
+        count: z.number().int().min(1),
+        angleDegrees: z.number().default(360),
+        naturalAxisDirection: z.boolean().default(true),
+        symmetric: z.boolean().default(false),
+        associative: z.boolean().default(true),
+        fitted: z.boolean().default(false),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        pattern: inventorSketchCircularPatternSchema,
+    },
+}, async ({ sketchName, entities, axisEntity, count, angleDegrees = 360, naturalAxisDirection = true, symmetric = false, associative = true, fitted = false, }) => {
+    const { result } = await circularPatternInventorSketch({
+        sketchName,
+        entities,
+        axisEntity,
+        count,
+        angleDegrees,
+        naturalAxisDirection,
+        symmetric,
+        associative,
+        fitted,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: patron circular ${result.pattern.index} creado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_sketch_pattern_circular", {
+    title: "Inventor Edit Sketch Pattern Circular",
+    description: "Edita conteo, angulo y banderas de un patron circular existente dentro del sketch.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        patternIndex: z.number().int().positive(),
+        count: z.number().int().min(1).optional(),
+        angleDegrees: z.number().optional(),
+        naturalAxisDirection: z.boolean().optional(),
+        symmetric: z.boolean().optional(),
+        associative: z.boolean().optional(),
+        fitted: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        pattern: inventorSketchCircularPatternSchema,
+    },
+}, async ({ sketchName, patternIndex, count, angleDegrees, naturalAxisDirection, symmetric, associative, fitted }) => {
+    const { result } = await editInventorSketchCircularPattern({
+        sketchName,
+        patternIndex,
+        count,
+        angleDegrees,
+        naturalAxisDirection,
+        symmetric,
+        associative,
+        fitted,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: patron circular ${result.pattern.index} editado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_sketch_constraints", {
+    title: "Inventor List Sketch Constraints",
+    description: "Lista los constraints geometricos de un sketch existente para decidir si conviene agregar o borrar alguno.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        constraints: z.array(inventorSketchConstraintSchema),
+    },
+}, async ({ sketchName }) => {
+    const { result } = await listInventorSketchConstraints(sketchName);
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.constraints.length === 0
+                    ? `${result.sketch.name}: sin constraints geometricos.`
+                    : result.constraints.map((constraint) => `${constraint.index}: ${constraint.constraintType}`).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_line_constraint", {
+    title: "Inventor Add Sketch Line Constraint",
+    description: "Agrega un constraint horizontal, vertical, parallel, perpendicular o collinear entre lineas del sketch activo.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        constraintType: z.enum(["horizontal", "vertical", "parallel", "perpendicular", "collinear"]),
+        lineIndex: z.number().int().positive().optional(),
+        lineIndexOne: z.number().int().positive().optional(),
+        lineIndexTwo: z.number().int().positive().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        constraint: inventorSketchConstraintSchema,
+    },
+}, async ({ sketchName, constraintType, lineIndex, lineIndexOne, lineIndexTwo }) => {
+    const { result } = await addInventorSketchLineConstraint({
+        sketchName,
+        constraintType,
+        lineIndex,
+        lineIndexOne,
+        lineIndexTwo,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: constraint ${result.constraint.constraintType} agregado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_equal_length_constraint", {
+    title: "Inventor Add Sketch Equal Length Constraint",
+    description: "Iguala la longitud de dos lineas del sketch activo.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        lineIndexOne: z.number().int().positive(),
+        lineIndexTwo: z.number().int().positive(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        constraint: inventorSketchConstraintSchema,
+    },
+}, async ({ sketchName, lineIndexOne, lineIndexTwo }) => {
+    const { result } = await addInventorSketchEqualLengthConstraint({
+        sketchName,
+        lineIndexOne,
+        lineIndexTwo,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: constraint equal_length agregado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_symmetry_constraint", {
+    title: "Inventor Add Sketch Symmetry Constraint",
+    description: "Agrega simetria entre dos lineas usando una tercera linea como eje dentro del sketch activo.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        lineIndexOne: z.number().int().positive(),
+        lineIndexTwo: z.number().int().positive(),
+        symmetryLineIndex: z.number().int().positive(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        constraint: inventorSketchConstraintSchema,
+    },
+}, async ({ sketchName, lineIndexOne, lineIndexTwo, symmetryLineIndex }) => {
+    const { result } = await addInventorSketchSymmetryConstraint({
+        sketchName,
+        lineIndexOne,
+        lineIndexTwo,
+        symmetryLineIndex,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: constraint symmetry agregado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_tangent_constraint", {
+    title: "Inventor Add Sketch Tangent Constraint",
+    description: "Agrega tangencia entre una linea y un circulo, o entre dos circulos del sketch activo.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        entityOne: inventorSketchEntityReferenceSchema,
+        entityTwo: inventorSketchEntityReferenceSchema,
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        constraint: inventorSketchConstraintSchema,
+    },
+}, async ({ sketchName, entityOne, entityTwo }) => {
+    const { result } = await addInventorSketchTangentConstraint({
+        sketchName,
+        entityOne,
+        entityTwo,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: constraint tangent agregado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_concentric_constraint", {
+    title: "Inventor Add Sketch Concentric Constraint",
+    description: "Agrega concentricidad entre dos circulos del sketch activo.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        circleIndexOne: z.number().int().positive(),
+        circleIndexTwo: z.number().int().positive(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        constraint: inventorSketchConstraintSchema,
+    },
+}, async ({ sketchName, circleIndexOne, circleIndexTwo }) => {
+    const { result } = await addInventorSketchConcentricConstraint({
+        sketchName,
+        circleIndexOne,
+        circleIndexTwo,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: constraint concentric agregado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_equal_radius_constraint", {
+    title: "Inventor Add Sketch Equal Radius Constraint",
+    description: "Iguala el radio de dos circulos del sketch activo.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        circleIndexOne: z.number().int().positive(),
+        circleIndexTwo: z.number().int().positive(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        constraint: inventorSketchConstraintSchema,
+    },
+}, async ({ sketchName, circleIndexOne, circleIndexTwo }) => {
+    const { result } = await addInventorSketchEqualRadiusConstraint({
+        sketchName,
+        circleIndexOne,
+        circleIndexTwo,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: constraint equal_radius agregado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_coincident_constraint", {
+    title: "Inventor Add Sketch Coincident Constraint",
+    description: "Une dos puntos de sketch dentro del sketch activo. Para punto con punto usa merge, que es la forma estable en Inventor 2D.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        pointOne: inventorSketchPointReferenceSchema,
+        pointTwo: inventorSketchPointReferenceSchema,
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        constraint: inventorSketchConstraintSchema.nullable(),
+        mergeApplied: z.boolean(),
+    },
+}, async ({ sketchName, pointOne, pointTwo }) => {
+    const { result } = await addInventorSketchCoincidentConstraint({
+        sketchName,
+        pointOne,
+        pointTwo,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: puntos unidos.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_midpoint_constraint", {
+    title: "Inventor Add Sketch Midpoint Constraint",
+    description: "Fija un punto de sketch en el punto medio de una linea existente.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        point: inventorSketchPointReferenceSchema,
+        lineIndex: z.number().int().positive(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        constraint: inventorSketchConstraintSchema,
+    },
+}, async ({ sketchName, point, lineIndex }) => {
+    const { result } = await addInventorSketchMidpointConstraint({
+        sketchName,
+        point,
+        lineIndex,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: constraint midpoint agregado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_point_constraint", {
+    title: "Inventor Add Sketch Point Constraint",
+    description: "Agrega alineacion horizontal o vertical entre dos puntos del sketch activo.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        constraintType: z.enum(["horizontal_align", "vertical_align"]),
+        pointOne: inventorSketchPointReferenceSchema,
+        pointTwo: inventorSketchPointReferenceSchema,
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        constraint: inventorSketchConstraintSchema,
+    },
+}, async ({ sketchName, constraintType, pointOne, pointTwo }) => {
+    const { result } = await addInventorSketchPointConstraint({
+        sketchName,
+        constraintType,
+        pointOne,
+        pointTwo,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: constraint ${result.constraint.constraintType} agregado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_ground_constraint", {
+    title: "Inventor Add Sketch Ground Constraint",
+    description: "Fija una entidad existente del sketch para que no se desplace.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        entity: inventorSketchEntityReferenceSchema,
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        constraint: inventorSketchConstraintSchema,
+    },
+}, async ({ sketchName, entity }) => {
+    const { result } = await addInventorSketchGroundConstraint({
+        sketchName,
+        entity,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: constraint ground agregado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_midpoint_to_arc_constraint", {
+    title: "Inventor Add Sketch Midpoint To Arc Constraint",
+    description: "Fija un punto de sketch en el punto medio de un arco existente.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        point: inventorSketchPointReferenceSchema,
+        arcIndex: z.number().int().positive(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        constraint: inventorSketchConstraintSchema,
+    },
+}, async ({ sketchName, point, arcIndex }) => {
+    const { result } = await addInventorSketchMidpointToArcConstraint({
+        sketchName,
+        point,
+        arcIndex,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: constraint midpoint_to_arc agregado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_smooth_constraint", {
+    title: "Inventor Add Sketch Smooth Constraint",
+    description: "Agrega continuidad suave entre dos entidades del sketch activo, util para transiciones mas limpias entre curvas.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        entityOne: inventorSketchEntityReferenceSchema,
+        entityTwo: inventorSketchEntityReferenceSchema,
+        proximityPoint: point2Schema,
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        constraint: inventorSketchConstraintSchema,
+    },
+}, async ({ sketchName, entityOne, entityTwo, proximityPoint, units = "mm" }) => {
+    const { result } = await addInventorSketchSmoothConstraint({
+        sketchName,
+        entityOne,
+        entityTwo,
+        proximityPoint,
+        units,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: constraint smooth agregado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_delete_sketch_constraints", {
+    title: "Inventor Delete Sketch Constraints",
+    description: "Borra constraints geometricos de un sketch por indice para corregir el boceto sin rehacerlo.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        constraintIndices: z.array(z.number().int().positive()).min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        deletedConstraintCount: z.number(),
+    },
+}, async ({ sketchName, constraintIndices }) => {
+    const { result } = await deleteInventorSketchConstraints({
+        sketchName,
+        constraintIndices,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: ${result.deletedConstraintCount} constraints borrados.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_sketch_dimensions", {
+    title: "Inventor List Sketch Dimensions",
+    description: "Lista las cotas de un sketch existente con su parametro y expresion actual.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        dimensions: z.array(inventorSketchDimensionSchema),
+    },
+}, async ({ sketchName }) => {
+    const { result } = await listInventorSketchDimensions(sketchName);
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.dimensions.length === 0
+                    ? `${result.sketch.name}: sin cotas.`
+                    : result.dimensions.map((dimension) => `${dimension.index}: ${dimension.dimensionType} ${dimension.expression ?? ""} driven=${dimension.driven}`.trim()).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_dimension", {
+    title: "Inventor Add Sketch Dimension",
+    description: "Agrega una cota de distancia, angulo por tres puntos, offset, radio, diametro o tangencia sobre un sketch existente. Puede crearse como driven.",
+    inputSchema: inventorSketchDimensionInputSchema,
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        dimension: inventorSketchDimensionSchema,
+    },
+}, async (input) => {
+    const { result } = await addInventorSketchDimension(input);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: cota ${result.dimension.dimensionType} creada.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_sketch_angular_dimension", {
+    title: "Inventor Add Sketch Angular Dimension",
+    description: "Agrega una cota angular entre dos lineas de un sketch existente. Puede crearse como driven.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        lineIndexOne: z.number().int().positive(),
+        lineIndexTwo: z.number().int().positive(),
+        textPoint: point2Schema,
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        driven: z.boolean().default(false),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        dimension: inventorSketchDimensionSchema,
+    },
+}, async ({ sketchName, lineIndexOne, lineIndexTwo, textPoint, units = "mm", driven = false }) => {
+    const { result } = await addInventorSketchAngularDimension({
+        sketchName,
+        lineIndexOne,
+        lineIndexTwo,
+        textPoint,
+        units,
+        driven,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: cota angular creada.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_sketch_dimension", {
+    title: "Inventor Edit Sketch Dimension",
+    description: "Edita la expresion o el estado driven de una cota existente del sketch activo para iterar de forma parametrica.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        dimensionIndex: z.number().int().positive(),
+        expression: z.string().min(1).describe("Ejemplo: 65 mm").optional(),
+        driven: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        dimension: inventorSketchDimensionSchema,
+    },
+}, async ({ sketchName, dimensionIndex, expression, driven }) => {
+    const { result } = await editInventorSketchDimension({
+        sketchName,
+        dimensionIndex,
+        expression,
+        driven,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: cota ${result.dimension.index} actualizada a ${result.dimension.expression}.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_delete_sketch_dimensions", {
+    title: "Inventor Delete Sketch Dimensions",
+    description: "Borra cotas de un sketch por indice para corregir restricciones sin rehacer el boceto.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        dimensionIndices: z.array(z.number().int().positive()).min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        deletedDimensionCount: z.number(),
+    },
+}, async ({ sketchName, dimensionIndices }) => {
+    const { result } = await deleteInventorSketchDimensions({
+        sketchName,
+        dimensionIndices,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: ${result.deletedDimensionCount} cotas borradas.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_work_plane_offset", {
+    title: "Inventor Create Work Plane Offset",
+    description: "Crea un work plane offset a partir de un plano base o work plane existente.",
+    inputSchema: {
+        plane: z.enum(["xy", "xz", "yz"]).default("xy"),
+        workPlaneName: z.string().optional(),
+        offsetExpression: z.string().min(1).describe("Ejemplo: 80 mm"),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        workPlane: inventorWorkPlaneSchema,
+    },
+}, async ({ plane = "xy", workPlaneName, offsetExpression, featureName }) => {
+    const { result } = await createInventorWorkPlaneOffset({
+        plane,
+        workPlaneName,
+        offsetExpression,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Work plane creado: ${result.workPlane.name} (${result.workPlane.offset})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_delete_work_plane", {
+    title: "Inventor Delete Work Plane",
+    description: "Borra un work plane creado por el usuario. No permite borrar los planos base XY/XZ/YZ.",
+    inputSchema: {
+        name: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        deletedWorkPlaneName: z.string(),
+    },
+}, async ({ name }) => {
+    const { result } = await deleteInventorWorkPlane({ name });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Work plane borrado: ${result.deletedWorkPlaneName}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_work_point", {
+    title: "Inventor Create Work Point",
+    description: "Crea un work point fijo en coordenadas 3D dentro de la pieza activa.",
+    inputSchema: {
+        location: vector3Schema,
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        pointName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        workPoint: inventorWorkPointSchema,
+    },
+}, async ({ location, units = "mm", pointName }) => {
+    const { result } = await createInventorWorkPoint({
+        location,
+        units,
+        pointName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Work point creado: ${result.workPoint.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_delete_work_point", {
+    title: "Inventor Delete Work Point",
+    description: "Borra un work point creado por el usuario. No permite borrar el punto base del origen.",
+    inputSchema: {
+        name: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        deletedWorkPointName: z.string(),
+    },
+}, async ({ name }) => {
+    const { result } = await deleteInventorWorkPoint({ name });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Work point borrado: ${result.deletedWorkPointName}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_work_axis", {
+    title: "Inventor Create Work Axis",
+    description: "Crea un work axis a partir de dos work points existentes o de dos coordenadas 3D.",
+    inputSchema: {
+        pointOne: vector3Schema.optional(),
+        pointTwo: vector3Schema.optional(),
+        pointOneWorkPointName: z.string().optional(),
+        pointTwoWorkPointName: z.string().optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        axisName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        workAxis: inventorWorkAxisSchema,
+    },
+}, async ({ pointOne, pointTwo, pointOneWorkPointName, pointTwoWorkPointName, units = "mm", axisName, }) => {
+    const { result } = await createInventorWorkAxis({
+        pointOne,
+        pointTwo,
+        pointOneWorkPointName,
+        pointTwoWorkPointName,
+        units,
+        axisName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Work axis creado: ${result.workAxis.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_delete_work_axis", {
+    title: "Inventor Delete Work Axis",
+    description: "Borra un work axis creado por el usuario. No permite borrar los ejes base X/Y/Z.",
+    inputSchema: {
+        name: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        deletedWorkAxisName: z.string(),
+    },
+}, async ({ name }) => {
+    const { result } = await deleteInventorWorkAxis({ name });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Work axis borrado: ${result.deletedWorkAxisName}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_extrude_sketch", {
+    title: "Inventor Extrude Sketch",
+    description: "Crea una extrusion nueva desde un sketch existente dentro de la pieza activa.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        profileIndex: z.number().int().positive().default(1),
+        distanceExpression: z.string().min(1).describe("Ejemplo: 40 mm"),
+        operation: z.enum(["join", "cut", "intersect", "new_body"]).default("new_body"),
+        direction: z.enum(["positive", "negative", "symmetric"]).default("positive"),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            operation: z.string(),
+            profileIndex: z.number(),
+            bodyCount: z.number(),
+            extent: z.string(),
+            direction: z.string(),
+        }),
+    },
+}, async ({ sketchName, profileIndex = 1, distanceExpression, operation = "new_body", direction = "positive", featureName, }) => {
+    const { result } = await extrudeInventorSketch({
+        sketchName,
+        profileIndex,
+        distanceExpression,
+        operation,
+        direction,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Extrusion creada: ${result.feature.name} (${result.feature.extent})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_extrude_feature", {
+    title: "Inventor Edit Extrude Feature",
+    description: "Edita una extrusion existente del documento activo sin recrear la pieza. Es especialmente util para iterar distancia y direccion; el cambio de operacion depende de la feature.",
+    inputSchema: {
+        featureName: z.string().min(1),
+        distanceExpression: z.string().min(1).describe("Ejemplo: 35 mm"),
+        operation: z.enum(["join", "cut", "intersect", "new_body"]).optional(),
+        direction: z.enum(["positive", "negative", "symmetric"]).default("positive"),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            operation: z.string(),
+            profileIndex: z.number(),
+            bodyCount: z.number(),
+            extent: z.string(),
+            direction: z.string(),
+        }),
+    },
+}, async ({ featureName, distanceExpression, operation, direction = "positive" }) => {
+    const { result } = await editInventorExtrudeFeature({
+        featureName,
+        distanceExpression,
+        operation,
+        direction,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Extrusion editada: ${result.feature.name} (${result.feature.extent})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_revolve_feature", {
+    title: "Inventor Edit Revolve Feature",
+    description: "Edita una revolucion existente del documento activo sin recrear la pieza.",
+    inputSchema: {
+        featureName: z.string().min(1),
+        angleExpression: z.string().min(1).describe("Ejemplo: 270 deg"),
+        operation: z.enum(["join", "cut", "intersect", "new_body"]).optional(),
+        direction: z.enum(["positive", "negative"]).default("positive"),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            operation: z.string(),
+            profileIndex: z.number(),
+            bodyCount: z.number(),
+            extent: z.string(),
+            direction: z.string(),
+        }),
+    },
+}, async ({ featureName, angleExpression, operation, direction = "positive" }) => {
+    const { result } = await editInventorRevolveFeature({
+        featureName,
+        angleExpression,
+        operation,
+        direction,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Revolucion editada: ${result.feature.name} (${result.feature.extent})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_revolve_sketch", {
+    title: "Inventor Revolve Sketch",
+    description: "Genera una revolucion 3D desde un sketch existente usando un work axis.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        profileIndex: z.number().int().positive().default(1),
+        axis: z.string().default("z").describe("x, y, z o nombre de work axis."),
+        angleExpression: z.string().default("360 deg"),
+        operation: z.enum(["join", "cut", "intersect", "new_body"]).default("new_body"),
+        direction: z.enum(["positive", "negative"]).default("positive"),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            operation: z.string(),
+            profileIndex: z.number(),
+            bodyCount: z.number(),
+            extent: z.string(),
+            direction: z.string(),
+        }),
+    },
+}, async ({ sketchName, profileIndex = 1, axis = "z", angleExpression = "360 deg", operation = "new_body", direction = "positive", featureName, }) => {
+    const { result } = await revolveInventorSketch({
+        sketchName,
+        profileIndex,
+        axis,
+        angleExpression,
+        operation,
+        direction,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Revolucion creada: ${result.feature.name} (${result.feature.extent})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_sweep", {
+    title: "Inventor Create Sweep",
+    description: "Genera un barrido 3D usando un profile y un path basados en sketches existentes.",
+    inputSchema: {
+        profileSketchName: z.string().min(1),
+        profileIndex: z.number().int().positive().default(1),
+        pathSketchName: z.string().min(1),
+        pathEntityIndex: z.number().int().positive().default(1),
+        operation: z.enum(["join", "cut", "intersect", "new_body"]).default("new_body"),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            operation: z.string(),
+            profileSketchName: z.string(),
+            profileIndex: z.number(),
+            pathSketchName: z.string(),
+            pathEntityIndex: z.number(),
+            bodyCount: z.number(),
+        }),
+    },
+}, async ({ profileSketchName, profileIndex = 1, pathSketchName, pathEntityIndex = 1, operation = "new_body", featureName, }) => {
+    const { result } = await createInventorSweep({
+        profileSketchName,
+        profileIndex,
+        pathSketchName,
+        pathEntityIndex,
+        operation,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Barrido creado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_sweep_feature", {
+    title: "Inventor Edit Sweep Feature",
+    description: "Edita profile y path de un barrido existente sin recrear la pieza.",
+    inputSchema: {
+        featureName: z.string().min(1),
+        profileSketchName: z.string().optional(),
+        profileIndex: z.number().int().positive().optional(),
+        pathSketchName: z.string().optional(),
+        pathEntityIndex: z.number().int().positive().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            operation: z.string().nullable(),
+            profileSketchName: z.string(),
+            profileIndex: z.number(),
+            pathSketchName: z.string(),
+            pathEntityIndex: z.number(),
+            bodyCount: z.number(),
+        }),
+    },
+}, async ({ featureName, profileSketchName, profileIndex, pathSketchName, pathEntityIndex }) => {
+    const { result } = await editInventorSweepFeature({
+        featureName,
+        profileSketchName,
+        profileIndex,
+        pathSketchName,
+        pathEntityIndex,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Barrido editado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_loft", {
+    title: "Inventor Create Loft",
+    description: "Genera una solevacion 3D a partir de dos o mas perfiles existentes en sketches.",
+    inputSchema: {
+        sectionSketchNames: z.array(z.string().min(1)).min(2),
+        profileIndices: z.array(z.number().int().positive()).optional(),
+        operation: z.enum(["join", "cut", "intersect", "new_body"]).default("new_body"),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            operation: z.string(),
+            sectionCount: z.number(),
+            sectionSketchNames: z.array(z.string()),
+            bodyCount: z.number(),
+        }),
+    },
+}, async ({ sectionSketchNames, profileIndices, operation = "new_body", featureName }) => {
+    const { result } = await createInventorLoft({
+        sectionSketchNames,
+        profileIndices,
+        operation,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Solevacion creada: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_loft_feature", {
+    title: "Inventor Edit Loft Feature",
+    description: "Edita las secciones y la operacion de una solevacion existente sin recrear la pieza.",
+    inputSchema: {
+        featureName: z.string().min(1),
+        sectionSketchNames: z.array(z.string().min(1)).min(2),
+        profileIndices: z.array(z.number().int().positive()).optional(),
+        operation: z.enum(["join", "cut", "intersect", "new_body"]).optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            operation: z.string().nullable(),
+            sectionCount: z.number(),
+            sectionSketchNames: z.array(z.string()),
+            bodyCount: z.number(),
+        }),
+    },
+}, async ({ featureName, sectionSketchNames, profileIndices, operation }) => {
+    const { result } = await editInventorLoftFeature({
+        featureName,
+        sectionSketchNames,
+        profileIndices,
+        operation,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Solevacion editada: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_rib", {
+    title: "Inventor Create Rib",
+    description: "Crea un rib o web 3D desde entidades de un sketch existente del documento activo. Experimental: Inventor 2026.2 puede fallar con E_FAIL segun la geometria exacta del sketch y del cuerpo.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        entities: z
+            .array(z.object({
+            entityType: z.enum(["line", "circle", "arc", "point"]),
+            entityIndex: z.number().int().positive(),
+        }))
+            .min(1),
+        thicknessExpression: z.string().min(1).describe("Ejemplo: 3 mm"),
+        isRib: z.boolean().default(true),
+        directionReversed: z.boolean().default(false),
+        thicknessDirection: z.enum(["positive", "negative", "symmetric"]).default("symmetric"),
+        extentType: z.enum(["to_next", "finite"]).default("to_next"),
+        extentDistanceExpression: z.string().optional().describe("Obligatoria cuando extentType es finite."),
+        extendProfile: z.boolean().default(true),
+        thicknessPlane: z.enum(["sketch", "root"]).default("sketch"),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            sketchName: z.string(),
+            entityCount: z.number(),
+            thickness: z.string(),
+            isRib: z.boolean(),
+            directionReversed: z.boolean(),
+            thicknessDirection: z.enum(["positive", "negative", "symmetric"]),
+            extentType: z.enum(["to_next", "finite"]),
+            extentDistance: z.string().nullable(),
+            extendProfile: z.boolean(),
+            thicknessPlane: z.enum(["sketch", "root"]),
+            bodyCount: z.number(),
+        }),
+    },
+}, async ({ sketchName, entities, thicknessExpression, isRib = true, directionReversed = false, thicknessDirection = "symmetric", extentType = "to_next", extentDistanceExpression, extendProfile = true, thicknessPlane = "sketch", featureName, }) => {
+    const { result } = await createInventorRib({
+        sketchName,
+        entities,
+        thicknessExpression,
+        isRib,
+        directionReversed,
+        thicknessDirection,
+        extentType,
+        extentDistanceExpression,
+        extendProfile,
+        thicknessPlane,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Rib creado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_occurrences", {
+    title: "Inventor List Occurrences",
+    description: "Lista los componentes insertados en el ensamblaje activo.",
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        occurrences: z.array(inventorOccurrenceSchema),
+    },
+}, async () => {
+    const { result } = await listInventorOccurrences();
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.occurrences.length === 0
+                    ? "El ensamblaje activo no tiene ocurrencias."
+                    : result.occurrences.map((occurrence) => occurrence.name).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_assembly_relationships", {
+    title: "Inventor List Assembly Relationships",
+    description: "Lista constraints y joints del ensamblaje activo para entender la logica mecanica del armado.",
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        constraints: z.array(inventorAssemblyConstraintInfoSchema),
+        joints: z.array(inventorAssemblyJointInfoSchema),
+    },
+}, async () => {
+    const { result } = await listInventorAssemblyRelationships();
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.constraints.length === 0 && result.joints.length === 0
+                    ? "El ensamblaje activo no tiene constraints ni joints."
+                    : `Constraints: ${result.constraints.length}\nJoints: ${result.joints.length}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_analyze_interference", {
+    title: "Inventor Analyze Interference",
+    description: "Analiza interferencias entre ocurrencias del ensamblaje activo y reporta colisiones reales 3D.",
+    inputSchema: {
+        occurrenceNames: z.array(z.string().min(1)).min(2).optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        analyzedOccurrenceNames: z.array(z.string()),
+        interferenceCount: z.number(),
+        interferences: z.array(inventorInterferenceSchema),
+    },
+}, async ({ occurrenceNames }) => {
+    const { result } = await analyzeInventorInterference(occurrenceNames);
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.interferenceCount === 0
+                    ? "No se detectaron interferencias."
+                    : result.interferences
+                        .map((entry) => `${entry.occurrenceOne} <-> ${entry.occurrenceTwo}: ${entry.volumeCm3.toFixed(6)} cm3`)
+                        .join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_get_occurrence_dof", {
+    title: "Inventor Get Occurrence DOF",
+    description: "Devuelve los grados de libertad remanentes de ocurrencias del ensamblaje activo.",
+    inputSchema: {
+        occurrenceNames: z.array(z.string().min(1)).min(1).optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        analyzedOccurrenceNames: z.array(z.string()),
+        occurrences: z.array(inventorOccurrenceDofSchema),
+    },
+}, async ({ occurrenceNames }) => {
+    const { result } = await getInventorOccurrenceDegreesOfFreedom(occurrenceNames);
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.occurrences.length === 0
+                    ? "No hay ocurrencias para analizar."
+                    : result.occurrences
+                        .map((entry) => `${entry.name}: T=${entry.translationDegreesCount}, R=${entry.rotationDegreesCount}${entry.available ? "" : `, error=${entry.error}`}`)
+                        .join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_measure_min_distance", {
+    title: "Inventor Measure Minimum Distance",
+    description: "Mide la distancia minima entre dos ocurrencias del ensamblaje activo.",
+    inputSchema: {
+        occurrenceOneName: z.string().min(1),
+        occurrenceTwoName: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        measurement: inventorMinimumDistanceSchema,
+    },
+}, async ({ occurrenceOneName, occurrenceTwoName }) => {
+    const { result } = await measureInventorMinimumDistance(occurrenceOneName, occurrenceTwoName);
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.measurement.status === "error"
+                    ? `No pude medir la distancia: ${result.measurement.error}`
+                    : `${result.measurement.occurrenceOne} <-> ${result.measurement.occurrenceTwo}: ${result.measurement.distanceCm ?? 0} cm`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_validate_assembly", {
+    title: "Inventor Validate Assembly",
+    description: "Ejecuta una validacion compuesta del ensamblaje activo: relaciones, DOF remanentes, interferencias y clearances cortos.",
+    inputSchema: {
+        occurrenceNames: z.array(z.string().min(1)).min(1).optional(),
+        minimumClearanceCm: z.number().positive().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        analyzedOccurrenceNames: z.array(z.string()),
+        occurrenceCount: z.number(),
+        constraintsCount: z.number(),
+        jointsCount: z.number(),
+        unhealthyConstraintNames: z.array(z.string()),
+        unhealthyJointNames: z.array(z.string()),
+        unconstrainedOccurrences: z.array(z.string()),
+        floatingOccurrences: z.array(z.string()),
+        interferenceCount: z.number(),
+        interferences: z.array(inventorInterferenceSchema),
+        dofReports: z.array(inventorOccurrenceDofSchema),
+        nearMisses: z.array(inventorMinimumDistanceSchema),
+        minimumClearanceCm: z.number().nullable(),
+        warnings: z.array(z.string()),
+    },
+}, async ({ occurrenceNames, minimumClearanceCm }) => {
+    const { result } = await validateInventorAssembly({
+        occurrenceNames,
+        minimumClearanceCm,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.warnings.length === 0
+                    ? "Validacion sin hallazgos criticos."
+                    : result.warnings.join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_occurrence", {
+    title: "Inventor Add Occurrence",
+    description: "Inserta una pieza o subensamblaje en el ensamblaje activo con una traslacion precisa.",
+    inputSchema: {
+        componentPath: z.string().min(1),
+        translation: vector3Schema.default([0, 0, 0]),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        grounded: z.boolean().default(true),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        occurrence: inventorOccurrenceSchema,
+    },
+}, async ({ componentPath, translation = [0, 0, 0], units = "mm", grounded = true }) => {
+    const { result } = await addInventorOccurrence({
+        componentPath,
+        translation,
+        units,
+        grounded,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Ocurrencia insertada: ${result.occurrence.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_capture_views", {
+    title: "Inventor Capture Views",
+    description: "Captura vistas bitmap del documento activo de Inventor para inspeccion visual multivista.",
+    inputSchema: {
+        outputDir: z.string().min(1),
+        views: z
+            .array(inventorCaptureViewNameSchema)
+            .min(1)
+            .default(["front", "right", "top", "iso_top_right"]),
+        width: z.number().int().positive().default(1600),
+        height: z.number().int().positive().default(1200),
+        fit: z.boolean().default(true),
+        perspective: z.boolean().default(false),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        outputDir: z.string(),
+        width: z.number(),
+        height: z.number(),
+        fit: z.boolean(),
+        perspective: z.boolean(),
+        capturedViews: z.array(inventorCapturedViewSchema),
+    },
+}, async ({ outputDir, views = ["front", "right", "top", "iso_top_right"], width = 1600, height = 1200, fit = true, perspective = false, }) => {
+    const { result } = await captureInventorViews({
+        outputDir,
+        views,
+        width,
+        height,
+        fit,
+        perspective,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.capturedViews.length === 0
+                    ? "No se capturaron vistas."
+                    : result.capturedViews.map((entry) => `${entry.view}: ${entry.filePath}`).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_capture_section_views", {
+    title: "Inventor Capture Section Views",
+    description: "Captura vistas bitmap con corte/seccion del documento activo para inspeccionar volumen interno en piezas o ensamblajes.",
+    inputSchema: {
+        outputDir: z.string().min(1),
+        sectionType: inventorSectionViewTypeSchema.default("half"),
+        plane: z.enum(["xy", "xz", "yz"]).default("xy"),
+        workPlaneName: z.string().optional(),
+        secondPlane: z.enum(["xy", "xz", "yz"]).optional(),
+        secondWorkPlaneName: z.string().optional(),
+        views: z
+            .array(inventorCaptureViewNameSchema)
+            .min(1)
+            .default(["front", "right", "top", "iso_top_right"]),
+        width: z.number().int().positive().default(1600),
+        height: z.number().int().positive().default(1200),
+        fit: z.boolean().default(true),
+        perspective: z.boolean().default(false),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        outputDir: z.string(),
+        sectionType: inventorSectionViewTypeSchema,
+        sectionPlaneName: z.string(),
+        secondSectionPlaneName: z.string().nullable(),
+        width: z.number(),
+        height: z.number(),
+        fit: z.boolean(),
+        perspective: z.boolean(),
+        capturedViews: z.array(inventorCapturedViewSchema),
+    },
+}, async ({ outputDir, sectionType = "half", plane = "xy", workPlaneName, secondPlane, secondWorkPlaneName, views = ["front", "right", "top", "iso_top_right"], width = 1600, height = 1200, fit = true, perspective = false, }) => {
+    const { result } = await captureInventorSectionViews({
+        outputDir,
+        sectionType,
+        plane,
+        workPlaneName,
+        secondPlane,
+        secondWorkPlaneName,
+        views,
+        width,
+        height,
+        fit,
+        perspective,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.capturedViews.length === 0
+                    ? "No se capturaron vistas de seccion."
+                    : result.capturedViews.map((entry) => `${entry.view}: ${entry.filePath}`).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_find_visible_occurrences", {
+    title: "Inventor Find Visible Occurrences",
+    description: "Evalua la visibilidad de ocurrencias del ensamblaje activo desde varias orientaciones para detectar piezas ocultas o internas.",
+    inputSchema: {
+        occurrenceNames: z.array(z.string().min(1)).min(1).optional(),
+        views: z
+            .array(inventorCaptureViewNameSchema)
+            .min(1)
+            .default(["front", "right", "top", "iso_top_right"]),
+        percentageVisible: z.number().min(0).max(100).default(5),
+        compact: z.boolean().default(true),
+        fit: z.boolean().default(true),
+        perspective: z.boolean().default(false),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        analyzedOccurrenceNames: z.array(z.string()),
+        percentageVisible: z.number(),
+        compact: z.boolean(),
+        fit: z.boolean(),
+        perspective: z.boolean(),
+        views: z.array(inventorAssemblyVisibilityViewSchema),
+        hiddenInAllViews: z.array(z.string()),
+    },
+}, async ({ occurrenceNames, views = ["front", "right", "top", "iso_top_right"], percentageVisible = 5, compact = true, fit = true, perspective = false, }) => {
+    const { result } = await findInventorVisibleOccurrences({
+        occurrenceNames,
+        views,
+        percentageVisible,
+        compact,
+        fit,
+        perspective,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.hiddenInAllViews.length === 0
+                    ? "Todas las ocurrencias analizadas son visibles al menos en una vista."
+                    : `Ocultas en todas las vistas:\n${result.hiddenInAllViews.join("\n")}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_drawing_base_view", {
+    title: "Inventor Create Drawing Base View",
+    description: "Crea una vista base 2D en un drawing activo o en uno nuevo a partir de una pieza o ensamblaje guardado.",
+    inputSchema: {
+        modelPath: z.string().optional(),
+        scale: z.number().positive().default(1),
+        orientation: z
+            .enum(["front", "top", "right", "left", "iso_top_right", "iso_top_left"])
+            .default("front"),
+        style: z.enum(["hidden_line_removed", "hidden_line", "shaded", "shaded_hidden_line"]).default("hidden_line_removed"),
+        position: point2Schema.default([200, 150]),
+        positionUnits: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        drawingPath: z.string().optional(),
+    },
+    outputSchema: {
+        drawingDocument: inventorDocumentSummarySchema,
+        modelDocument: inventorDocumentSummarySchema,
+        view: z.object({
+            name: z.string(),
+            scale: z.number(),
+            scaleString: z.string(),
+            positionCm: point2Schema,
+            orientation: z.string(),
+            style: z.string(),
+        }),
+        savedDrawingPath: z.string().nullable(),
+    },
+}, async ({ modelPath, scale = 1, orientation = "front", style = "hidden_line_removed", position = [200, 150], positionUnits = "mm", drawingPath, }) => {
+    const { result } = await createInventorDrawingBaseView({
+        modelPath,
+        scale,
+        orientation,
+        style,
+        position,
+        positionUnits,
+        drawingPath,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Vista creada: ${result.view.name} (${result.view.scaleString})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_export_active_document", {
+    title: "Inventor Export Active Document",
+    description: "Exporta el documento activo a STEP, STL o PDF segun el tipo de documento.",
+    inputSchema: {
+        format: z.enum(["step", "stl", "pdf"]),
+        outputPath: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        format: z.string(),
+        exportedPath: z.string(),
+    },
+}, async ({ format, outputPath }) => {
+    const { result } = await exportInventorActiveDocument(format, outputPath);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Exportado ${result.format} en ${result.exportedPath}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_body_edges", {
+    title: "Inventor List Body Edges",
+    description: "Lista los edges del body indicado en la pieza activa para poder referenciarlos en fillet/chamfer.",
+    inputSchema: {
+        bodyIndex: z.number().int().positive().default(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        bodyIndex: z.number(),
+        edges: z.array(inventorBodyEdgeSchema),
+    },
+}, async ({ bodyIndex = 1 }) => {
+    const { result } = await listInventorBodyEdges(bodyIndex);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Body ${result.bodyIndex}: ${result.edges.length} edges`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_body_faces", {
+    title: "Inventor List Body Faces",
+    description: "Lista las faces del body indicado en la pieza activa para usar shell u otras operaciones.",
+    inputSchema: {
+        bodyIndex: z.number().int().positive().default(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        bodyIndex: z.number(),
+        faces: z.array(inventorFaceSchema),
+    },
+}, async ({ bodyIndex = 1 }) => {
+    const { result } = await listInventorBodyFaces(bodyIndex);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Body ${result.bodyIndex}: ${result.faces.length} faces`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_drilled_holes", {
+    title: "Inventor Create Drilled Holes",
+    description: "Crea agujeros perforados desde puntos 2D sobre un work plane en la pieza activa.",
+    inputSchema: {
+        sketchName: z.string().optional(),
+        plane: z.enum(["xy", "xz", "yz"]).default("xy"),
+        workPlaneName: z.string().optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        points: z.array(point2Schema).min(1),
+        diameterExpression: z.string().min(1).describe("Ejemplo: 12 mm"),
+        depthExpression: z.string().min(1).describe("Ejemplo: 20 mm"),
+        direction: z.enum(["positive", "negative"]).default("positive"),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            holeCount: z.number(),
+            diameter: z.string(),
+            depth: z.string(),
+            direction: z.string(),
+        }),
+    },
+}, async ({ sketchName, plane = "xy", workPlaneName, units = "mm", points, diameterExpression, depthExpression, direction = "positive", featureName, }) => {
+    const { result } = await createInventorDrilledHoles({
+        sketchName,
+        plane,
+        workPlaneName,
+        units,
+        points,
+        diameterExpression,
+        depthExpression,
+        direction,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Agujeros creados: ${result.feature.name} (${result.feature.holeCount})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_shell", {
+    title: "Inventor Create Shell",
+    description: "Aplica un vaciado al body activo, opcionalmente removiendo faces especificadas por indice.",
+    inputSchema: {
+        bodyIndex: z.number().int().positive().default(1),
+        removeFaceIndices: z.array(z.number().int().positive()).optional(),
+        thicknessExpression: z.string().min(1).describe("Ejemplo: 2 mm"),
+        direction: z.enum(["inside", "outside", "both"]).default("inside"),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            bodyIndex: z.number(),
+            removeFaceCount: z.number(),
+            thickness: z.string(),
+            direction: z.string(),
+        }),
+    },
+}, async ({ bodyIndex = 1, removeFaceIndices, thicknessExpression, direction = "inside", featureName }) => {
+    const { result } = await createInventorShell({
+        bodyIndex,
+        removeFaceIndices,
+        thicknessExpression,
+        direction,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Vaciado creado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_shell_feature", {
+    title: "Inventor Edit Shell Feature",
+    description: "Edita espesor y direccion de un shell existente del documento activo.",
+    inputSchema: {
+        featureName: z.string().min(1),
+        thicknessExpression: z.string().min(1).describe("Ejemplo: 3 mm"),
+        direction: z.enum(["inside", "outside", "both"]).optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            bodyIndex: z.number(),
+            removeFaceCount: z.number(),
+            thickness: z.string(),
+            direction: z.string(),
+        }),
+    },
+}, async ({ featureName, thicknessExpression, direction }) => {
+    const { result } = await editInventorShellFeature({
+        featureName,
+        thicknessExpression,
+        direction,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Vaciado editado: ${result.feature.name} (${result.feature.thickness})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_face_draft", {
+    title: "Inventor Create Face Draft",
+    description: "Aplica draft a faces de la pieza activa usando un plano fijo como referencia.",
+    inputSchema: {
+        bodyIndex: z.number().int().positive().default(1),
+        faceIndices: z.array(z.number().int().positive()).min(1),
+        plane: z.enum(["xy", "xz", "yz"]).default("xy"),
+        workPlaneName: z.string().optional(),
+        draftAngleExpression: z.string().min(1).describe("Ejemplo: 3 deg"),
+        directionReversed: z.boolean().default(false),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            bodyIndex: z.number(),
+            faceCount: z.number(),
+            fixedPlaneName: z.string(),
+            angle: z.string(),
+            directionReversed: z.boolean(),
+        }),
+    },
+}, async ({ bodyIndex = 1, faceIndices, plane = "xy", workPlaneName, draftAngleExpression, directionReversed = false, featureName, }) => {
+    const { result } = await createInventorFaceDraft({
+        bodyIndex,
+        faceIndices,
+        plane,
+        workPlaneName,
+        draftAngleExpression,
+        directionReversed,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Draft creado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_face_draft_feature", {
+    title: "Inventor Edit Face Draft Feature",
+    description: "Edita angulo y sentido de un draft existente del documento activo.",
+    inputSchema: {
+        featureName: z.string().min(1),
+        draftAngleExpression: z.string().min(1).describe("Ejemplo: 5 deg"),
+        directionReversed: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            bodyIndex: z.number(),
+            faceCount: z.number(),
+            fixedPlaneName: z.string(),
+            angle: z.string(),
+            directionReversed: z.boolean(),
+        }),
+    },
+}, async ({ featureName, draftAngleExpression, directionReversed }) => {
+    const { result } = await editInventorFaceDraftFeature({
+        featureName,
+        draftAngleExpression,
+        directionReversed,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Draft editado: ${result.feature.name} (${result.feature.angle})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_edge_fillet", {
+    title: "Inventor Add Edge Fillet",
+    description: "Aplica un fillet a edges especificados por indice sobre el body de la pieza activa.",
+    inputSchema: {
+        bodyIndex: z.number().int().positive().default(1),
+        edgeIndices: z.array(z.number().int().positive()).min(1),
+        sizeExpression: z.string().min(1).describe("Ejemplo: 4 mm"),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            edgeCount: z.number(),
+            size: z.string(),
+        }),
+    },
+}, async ({ bodyIndex = 1, edgeIndices, sizeExpression, featureName }) => {
+    const { result } = await addInventorEdgeFillet({
+        bodyIndex,
+        edgeIndices,
+        sizeExpression,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Fillet creado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_edge_chamfer", {
+    title: "Inventor Add Edge Chamfer",
+    description: "Aplica un chamfer a edges especificados por indice sobre el body de la pieza activa.",
+    inputSchema: {
+        bodyIndex: z.number().int().positive().default(1),
+        edgeIndices: z.array(z.number().int().positive()).min(1),
+        sizeExpression: z.string().min(1).describe("Ejemplo: 2 mm"),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            edgeCount: z.number(),
+            size: z.string(),
+        }),
+    },
+}, async ({ bodyIndex = 1, edgeIndices, sizeExpression, featureName }) => {
+    const { result } = await addInventorEdgeChamfer({
+        bodyIndex,
+        edgeIndices,
+        sizeExpression,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Chamfer creado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_pattern_features_rectangular", {
+    title: "Inventor Pattern Features Rectangular",
+    description: "Crea un patron rectangular a partir de features existentes en la pieza activa.",
+    inputSchema: {
+        featureNames: z.array(z.string().min(1)).min(1),
+        xDirection: z.string().default("x"),
+        xCount: z.number().int().min(2),
+        xSpacingExpression: z.string().min(1),
+        yDirection: z.string().optional(),
+        yCount: z.number().int().min(1).default(1),
+        ySpacingExpression: z.string().optional(),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            featureCount: z.number(),
+            xCount: z.number(),
+            xSpacing: z.string(),
+            yCount: z.number(),
+            ySpacing: z.string().nullable(),
+        }),
+    },
+}, async ({ featureNames, xDirection = "x", xCount, xSpacingExpression, yDirection, yCount = 1, ySpacingExpression, featureName, }) => {
+    const { result } = await rectangularPatternInventorFeatures({
+        featureNames,
+        xDirection,
+        xCount,
+        xSpacingExpression,
+        yDirection,
+        yCount,
+        ySpacingExpression,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Patron creado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_pattern_features_rectangular", {
+    title: "Inventor Edit Pattern Features Rectangular",
+    description: "Edita conteos, separaciones y computeType de un patron rectangular existente.",
+    inputSchema: {
+        featureName: z.string().min(1),
+        xCount: z.number().int().min(2),
+        xSpacingExpression: z.string().min(1),
+        yCount: z.number().int().min(1).optional(),
+        ySpacingExpression: z.string().optional(),
+        computeType: z.enum(["identical", "optimized", "adjust_to_model"]).optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            featureCount: z.number(),
+            xCount: z.number(),
+            xSpacing: z.string(),
+            yCount: z.number(),
+            ySpacing: z.string().nullable(),
+            computeType: z.enum(["identical", "optimized", "adjust_to_model"]).nullable().optional(),
+        }),
+    },
+}, async ({ featureName, xCount, xSpacingExpression, yCount, ySpacingExpression, computeType }) => {
+    const { result } = await editInventorRectangularPatternFeature({
+        featureName,
+        xCount,
+        xSpacingExpression,
+        yCount,
+        ySpacingExpression,
+        computeType,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Patron rectangular editado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_pattern_features_circular", {
+    title: "Inventor Pattern Features Circular",
+    description: "Crea un patron circular a partir de features existentes en la pieza activa.",
+    inputSchema: {
+        featureNames: z.array(z.string().min(1)).min(1),
+        axis: z.string().default("z"),
+        count: z.number().int().min(2),
+        angleExpression: z.string().default("360 deg"),
+        fitWithinAngle: z.boolean().default(true),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            featureCount: z.number(),
+            count: z.number(),
+            angle: z.string(),
+            axis: z.string(),
+            fitWithinAngle: z.boolean(),
+        }),
+    },
+}, async ({ featureNames, axis = "z", count, angleExpression = "360 deg", fitWithinAngle = true, featureName }) => {
+    const { result } = await circularPatternInventorFeatures({
+        featureNames,
+        axis,
+        count,
+        angleExpression,
+        fitWithinAngle,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Patron circular creado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_pattern_features_circular", {
+    title: "Inventor Edit Pattern Features Circular",
+    description: "Edita conteo, angulo, fitWithinAngle y computeType de un patron circular existente.",
+    inputSchema: {
+        featureName: z.string().min(1),
+        count: z.number().int().min(2),
+        angleExpression: z.string().optional(),
+        fitWithinAngle: z.boolean().optional(),
+        computeType: z.enum(["identical", "optimized", "adjust_to_model"]).optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            featureCount: z.number(),
+            count: z.number(),
+            angle: z.string(),
+            axis: z.string(),
+            fitWithinAngle: z.boolean(),
+            computeType: z.enum(["identical", "optimized", "adjust_to_model"]).nullable().optional(),
+        }),
+    },
+}, async ({ featureName, count, angleExpression, fitWithinAngle, computeType }) => {
+    const { result } = await editInventorCircularPatternFeature({
+        featureName,
+        count,
+        angleExpression,
+        fitWithinAngle,
+        computeType,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Patron circular editado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_mirror_features", {
+    title: "Inventor Mirror Features",
+    description: "Crea un mirror de features existentes respecto de un plano o work plane.",
+    inputSchema: {
+        featureNames: z.array(z.string().min(1)).min(1),
+        plane: z.enum(["xy", "xz", "yz"]).default("yz"),
+        workPlaneName: z.string().optional(),
+        computeType: z.enum(["identical", "optimized", "adjust_to_model"]).default("identical"),
+        operation: z.enum(["join", "cut", "intersect", "new_body"]).default("new_body"),
+        removeOriginal: z.boolean().default(false),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            featureCount: z.number(),
+            mirrorPlaneName: z.string(),
+            computeType: z.string(),
+            operation: z.string(),
+            removeOriginal: z.boolean(),
+        }),
+    },
+}, async ({ featureNames, plane = "yz", workPlaneName, computeType = "identical", operation = "new_body", removeOriginal = false, featureName, }) => {
+    const { result } = await mirrorInventorFeatures({
+        featureNames,
+        plane,
+        workPlaneName,
+        computeType,
+        operation,
+        removeOriginal,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Mirror creado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_mirror_feature", {
+    title: "Inventor Edit Mirror Feature",
+    description: "Edita plano, computeType, operacion y removeOriginal de un mirror existente.",
+    inputSchema: {
+        featureName: z.string().min(1),
+        plane: z.enum(["xy", "xz", "yz"]).optional(),
+        workPlaneName: z.string().optional(),
+        computeType: z.enum(["identical", "optimized", "adjust_to_model"]).optional(),
+        operation: z.enum(["join", "cut", "intersect", "new_body"]).optional(),
+        removeOriginal: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            featureCount: z.number(),
+            mirrorPlaneName: z.string(),
+            computeType: z.enum(["identical", "optimized", "adjust_to_model"]).nullable().optional(),
+            operation: z.string().nullable(),
+            removeOriginal: z.boolean(),
+        }),
+    },
+}, async ({ featureName, plane, workPlaneName, computeType, operation, removeOriginal }) => {
+    const { result } = await editInventorMirrorFeature({
+        featureName,
+        plane,
+        workPlaneName,
+        computeType,
+        operation,
+        removeOriginal,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Mirror editado: ${result.feature.name} (${result.feature.mirrorPlaneName})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_combine_bodies", {
+    title: "Inventor Combine Bodies",
+    description: "Combina cuerpos solidos existentes usando join, cut o intersect.",
+    inputSchema: {
+        baseBodyIndex: z.number().int().positive(),
+        toolBodyIndices: z.array(z.number().int().positive()).min(1),
+        operation: z.enum(["join", "cut", "intersect"]),
+        keepToolBodies: z.boolean().default(false),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            baseBodyIndex: z.number(),
+            toolBodyCount: z.number(),
+            operation: z.string(),
+            keepToolBodies: z.boolean(),
+            bodyCount: z.number(),
+        }),
+    },
+}, async ({ baseBodyIndex, toolBodyIndices, operation, keepToolBodies = false, featureName }) => {
+    const { result } = await combineInventorBodies({
+        baseBodyIndex,
+        toolBodyIndices,
+        operation,
+        keepToolBodies,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Combine creado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_split_body", {
+    title: "Inventor Split Body",
+    description: "Divide un body usando un plano base o work plane existente.",
+    inputSchema: {
+        bodyIndex: z.number().int().positive().default(1),
+        plane: z.enum(["xy", "xz", "yz"]).default("yz"),
+        workPlaneName: z.string().optional(),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            bodyIndex: z.number(),
+            splitPlaneName: z.string(),
+            bodyCount: z.number(),
+        }),
+    },
+}, async ({ bodyIndex = 1, plane = "yz", workPlaneName, featureName }) => {
+    const { result } = await splitInventorBody({
+        bodyIndex,
+        plane,
+        workPlaneName,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Split creado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_coil", {
+    title: "Inventor Create Coil",
+    description: "Crea una bobina 3D a partir de un perfil de sketch y un eje.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        profileIndex: z.number().int().positive().default(1),
+        axis: z.string().default("z").describe("x, y, z o nombre de work axis."),
+        revolutionsExpression: z.string().min(1).describe("Ejemplo: 5"),
+        heightExpression: z.string().min(1).describe("Ejemplo: 30 mm"),
+        operation: z.enum(["join", "cut", "intersect"]).default("join"),
+        clockwiseRotation: z.boolean().default(false),
+        axisDirectionReversed: z.boolean().default(false),
+        taperAngleExpression: z.string().default("0 deg"),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            sketchName: z.string(),
+            profileIndex: z.number(),
+            axis: z.string(),
+            revolutions: z.string(),
+            height: z.string(),
+            operation: z.string(),
+            bodyCount: z.number(),
+        }),
+    },
+}, async ({ sketchName, profileIndex = 1, axis = "z", revolutionsExpression, heightExpression, operation = "join", clockwiseRotation = false, axisDirectionReversed = false, taperAngleExpression = "0 deg", featureName, }) => {
+    const { result } = await createInventorCoil({
+        sketchName,
+        profileIndex,
+        axis,
+        revolutionsExpression,
+        heightExpression,
+        operation,
+        clockwiseRotation,
+        axisDirectionReversed,
+        taperAngleExpression,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Coil creada: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_occurrence_faces", {
+    title: "Inventor List Occurrence Faces",
+    description: "Lista las faces de una ocurrencia en el ensamblaje activo para usar constraints de forma precisa.",
+    inputSchema: {
+        occurrenceName: z.string().min(1),
+        bodyIndex: z.number().int().positive().default(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        occurrenceName: z.string(),
+        bodyIndex: z.number(),
+        faces: z.array(inventorOccurrenceFaceSchema),
+    },
+}, async ({ occurrenceName, bodyIndex = 1 }) => {
+    const { result } = await listInventorOccurrenceFaces(occurrenceName, bodyIndex);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.occurrenceName}: ${result.faces.length} faces`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_occurrence_edges", {
+    title: "Inventor List Occurrence Edges",
+    description: "Lista los edges de una ocurrencia en el ensamblaje activo para usar inserts u otras referencias mecanicas.",
+    inputSchema: {
+        occurrenceName: z.string().min(1),
+        bodyIndex: z.number().int().positive().default(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        occurrenceName: z.string(),
+        bodyIndex: z.number(),
+        edges: z.array(inventorBodyEdgeSchema),
+    },
+}, async ({ occurrenceName, bodyIndex = 1 }) => {
+    const { result } = await listInventorOccurrenceEdges(occurrenceName, bodyIndex);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.occurrenceName}: ${result.edges.length} edges`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_face_constraint", {
+    title: "Inventor Add Face Constraint",
+    description: "Crea un mate o flush entre dos faces de ocurrencias dentro del ensamblaje activo.",
+    inputSchema: {
+        constraintType: z.enum(["mate", "flush"]),
+        occurrenceOne: z.string().min(1),
+        bodyIndexOne: z.number().int().positive().default(1),
+        faceIndexOne: z.number().int().positive(),
+        occurrenceTwo: z.string().min(1),
+        bodyIndexTwo: z.number().int().positive().default(1),
+        faceIndexTwo: z.number().int().positive(),
+        offsetExpression: z.string().default("0 mm"),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        constraint: z.object({
+            name: z.string(),
+            constraintType: z.string(),
+            occurrenceOne: z.string(),
+            faceIndexOne: z.number(),
+            occurrenceTwo: z.string(),
+            faceIndexTwo: z.number(),
+            offset: z.string(),
+        }),
+    },
+}, async ({ constraintType, occurrenceOne, bodyIndexOne = 1, faceIndexOne, occurrenceTwo, bodyIndexTwo = 1, faceIndexTwo, offsetExpression = "0 mm", }) => {
+    const { result } = await addInventorFaceConstraint({
+        constraintType,
+        occurrenceOne,
+        bodyIndexOne,
+        faceIndexOne,
+        occurrenceTwo,
+        bodyIndexTwo,
+        faceIndexTwo,
+        offsetExpression,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Constraint creada: ${result.constraint.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_insert_constraint", {
+    title: "Inventor Add Insert Constraint",
+    description: "Crea un insert entre dos edges circulares de ocurrencias dentro del ensamblaje activo.",
+    inputSchema: {
+        occurrenceOne: z.string().min(1),
+        bodyIndexOne: z.number().int().positive().default(1),
+        edgeIndexOne: z.number().int().positive(),
+        occurrenceTwo: z.string().min(1),
+        bodyIndexTwo: z.number().int().positive().default(1),
+        edgeIndexTwo: z.number().int().positive(),
+        offsetExpression: z.string().default("0 mm"),
+        axesOpposed: z.boolean().default(false),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        constraint: z.object({
+            name: z.string(),
+            constraintType: z.literal("insert"),
+            occurrenceOne: z.string(),
+            bodyIndexOne: z.number(),
+            edgeIndexOne: z.number(),
+            occurrenceTwo: z.string(),
+            bodyIndexTwo: z.number(),
+            edgeIndexTwo: z.number(),
+            offset: z.string(),
+            axesOpposed: z.boolean(),
+        }),
+    },
+}, async ({ occurrenceOne, bodyIndexOne = 1, edgeIndexOne, occurrenceTwo, bodyIndexTwo = 1, edgeIndexTwo, offsetExpression = "0 mm", axesOpposed = false, }) => {
+    const { result } = await addInventorInsertConstraint({
+        occurrenceOne,
+        bodyIndexOne,
+        edgeIndexOne,
+        occurrenceTwo,
+        bodyIndexTwo,
+        edgeIndexTwo,
+        offsetExpression,
+        axesOpposed,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Constraint insert creada: ${result.constraint.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_projected_view", {
+    title: "Inventor Create Projected View",
+    description: "Crea una projected view a partir de una drawing view existente en la hoja activa.",
+    inputSchema: {
+        parentViewName: z.string().min(1),
+        position: point2Schema.default([350, 150]),
+        positionUnits: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        style: z.enum(["from_base", "hidden_line_removed", "hidden_line", "shaded", "shaded_hidden_line"]).default("from_base"),
+        drawingPath: z.string().optional(),
+    },
+    outputSchema: {
+        drawingDocument: inventorDocumentSummarySchema,
+        view: z.object({
+            name: z.string(),
+            scaleString: z.string(),
+            positionCm: point2Schema,
+            style: z.string(),
+            parentViewName: z.string(),
+        }),
+        savedDrawingPath: z.string().nullable(),
+    },
+}, async ({ parentViewName, position = [350, 150], positionUnits = "mm", style = "from_base", drawingPath, }) => {
+    const { result } = await createInventorProjectedView({
+        parentViewName,
+        position,
+        positionUnits,
+        style,
+        drawingPath,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Projected view creada: ${result.view.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
+    title: "Inventor Playbook",
+    description: "Guia operativa para que Codex priorice iteracion sobre el documento activo y elija mejor las tools de Inventor.",
+    mimeType: "application/json",
+}, async () => {
+    return {
+        contents: [
+            {
+                uri: "mcp-codex://inventor/playbook",
+                mimeType: "application/json",
+                text: JSON.stringify({
+                    name: "mcp-codex",
+                    version: "1.23.0",
+                    policy: {
+                        activeDocumentFirst: true,
+                        defaultUnitsForNewParts: "mm",
+                        iterationRules: [
+                            "Empieza con inventor_ensure_document y reutiliza el documento activo cuando sea compatible.",
+                            "Antes de crear nuevas features, usa inventor_inspect_active_document, inventor_list_part_features, inventor_list_bodies y, si la pieza es compleja, inventor_validate_part_3d, inventor_review_part_3d, inventor_multimodal_review_part_3d o inventor_design_with_review.",
+                            "Si el usuario pide un objeto real, comercial, historico o de estilo reconocible sin suficientes medidas, no inventes dimensiones exactas.",
+                            "Antes de modelar un objeto ambiguo, arma una lista minima de dimensiones e interfaces criticas.",
+                            "Si faltan medidas criticas, busca fuentes confiables en este orden: fabricante o datasheet, norma tecnica, plano o manual oficial, museo o publicacion especializada, y solo despues referencias secundarias.",
+                            "No uses fotos sueltas, renders, marketplaces o blogs como unica base para fijar dimensiones exactas.",
+                            "Separa siempre medidas confirmadas de medidas estimadas. Si una medida no confirmada afecta ajuste, interfaz o funcionalidad, deten el modelado o declara el riesgo explicitamente.",
+                            "Antes de rehacer un sketch, usa inventor_list_sketches e inventor_inspect_sketch para ver si basta con editarlo.",
+                            "Si un sketch auxiliar ya no sirve y no esta referenciado, prefiere inventor_delete_sketch en vez de dejar basura acumulada.",
+                            "Si el cambio es geometrico dentro de un boceto, prefiere inventor_add_sketch_entities o inventor_delete_sketch_entities.",
+                            "Si el sketch usa textos o imagenes de referencia, prefiere inspeccionarlos y editarlos antes de borrarlos y recrearlos.",
+                            "Si el boceto usa puntos explicitos, slots o offsets guiados, prefiere editar puntos, slots y offsets antes de redibujar perfiles completos.",
+                            "Si necesitas ajustar coordenadas de una linea, circulo, arco, elipse o spline ya existente, usa las tools edit de sketch antes de redibujar.",
+                            "Si el cambio es un desplazamiento, giro o copia de geometria existente, prefiere inventor_move_sketch_objects o inventor_rotate_sketch_objects.",
+                            "Si el boceto necesita paralelas equidistantes, prefiere inventor_offset_sketch_entities o inventor_offset_sketch_entities_to_point antes de copiar lineas a mano.",
+                            "Si el boceto requiere redondear esquinas 2D, usa inventor_add_sketch_fillet.",
+                            "Si ya existe un sketch pattern, prefiere editarlo antes de recrear la misma repeticion en el boceto.",
+                            "Si el sketch debe quedar parametrico, usa inventor_list_sketch_constraints o inventor_list_sketch_dimensions antes de agregar o editar restricciones y cotas.",
+                            "Para relaciones entre puntos, prefiere point constraints, ground y midpoint_to_arc antes de forzar geometria a mano.",
+                            "Si hay circulos o relaciones de tangencia, prefiere los constraints avanzados en vez de mover la geometria a mano.",
+                            "Si el sketch requiere simetria, igualdad o cotas de referencia, usa symmetry, equal_length, tangent_distance, offset y dimensiones driven antes de redibujarlo.",
+                            "Si una extrusion ya existe, usa inventor_edit_extrude_feature en lugar de recrear toda la pieza.",
+                            "Si una revolucion ya existe, usa inventor_edit_revolve_feature antes de crear otra.",
+                            "Si ya existe un barrido, prefiere inventor_edit_sweep_feature antes de crear otro.",
+                            "Si ya existe una solevacion, prefiere inventor_edit_loft_feature antes de recrearla.",
+                            "Si necesitas nervios estructurales sobre el cuerpo actual, considera inventor_create_rib solo cuando el sketch ya este bien validado; Inventor 2026.2 sigue siendo sensible a esa operacion por COM.",
+                            "Si un shell ya existe, usa inventor_edit_shell_feature antes de rehacer el vaciado.",
+                            "Si ya existe un draft, ajusta angulo y sentido con inventor_edit_face_draft_feature antes de recrearlo.",
+                            "Si ya existe un patron rectangular o circular, prefiere editarlo con las tools de pattern edit.",
+                            "Si ya existe un mirror, prefiere inventor_edit_mirror_feature antes de crear otro.",
+                            "Si una feature sobra temporalmente, prefiere inventor_set_part_feature_suppressed antes de borrarla.",
+                            "Usa inventor_delete_part_feature solo cuando la feature deba desaparecer del arbol.",
+                            "Despues de cambios importantes en una pieza compleja, como extrude, revolve, sweep, loft, rib, shell, mirror, combine, coil o patterns, puedes ejecutar inventor_design_with_review como checkpoint intermedio si el riesgo lo justifica.",
+                            "Antes de responder al usuario que una pieza .ipt quedo lista, corregida o terminada, ejecuta siempre inventor_design_with_review como ultima verificacion.",
+                            "No uses solo inventor_validate_part_3d, inventor_review_part_3d o capturas sueltas como gate final si el cambio era visual, de silueta o de parecido con una referencia.",
+                            "Si inventor_design_with_review devuelve needs_revision o blocked, no reportes exito: corrige primero y vuelve a correrlo antes de cerrar la tarea.",
+                            "Antes de dar por terminada una pieza con logica interna, bisagras o roscas, usa inventor_capture_section_views si hace falta evidencia adicional del volumen interno.",
+                            "Si quieres una auditoria visual mas abierta sobre inconsistencias o mejoras posibles, usa inventor_multimodal_review_part_3d; por defecto usa Ollama local y tambien admite OpenAI si configuras MULTIMODAL_PROVIDER=openai.",
+                            "Si la pieza debe parecer un objeto concreto, un estilo reconocible o una referencia de internet, pasa referenceImageUrls o referenceImagePaths a inventor_multimodal_review_part_3d o inventor_design_with_review para comparar el modelo contra referencias reales.",
+                            "Cuando uses investigacion externa para modelar, resume al usuario las fuentes usadas y distingue entre dimensiones confirmadas y estimadas.",
+                            "Antes de dar por valido un ensamblaje, revisa inventor_list_assembly_relationships e inventor_analyze_interference.",
+                            "Para detectar piezas flotando o subdefinidas, usa inventor_get_occurrence_dof o inventor_validate_assembly.",
+                            "Si necesitas revisar un ajuste puntual entre dos componentes, usa inventor_measure_min_distance.",
+                            "Si necesitas inspeccion visual real del volumen o del armado, genera vistas con inventor_capture_views antes de concluir.",
+                            "Si necesitas revisar huecos internos, pasadores incompletos o geometria cortada dentro de una pieza, usa inventor_capture_section_views.",
+                            "Si sospechas que hay piezas internas u ocultas, usa inventor_find_visible_occurrences para revisar que aparezcan desde varias orientaciones.",
+                            "Si creaste work planes, work axes o work points auxiliares y ya no se reutilizaran, borralos con las tools delete correspondientes para no saturar el .ipt.",
+                            "Al terminar bloques de validacion o exploracion sobre .ipt temporales creados por el MCP, usa inventor_close_mcp_temp_documents.",
+                        ],
+                    },
+                    inspectionTools: [
+                        "inventor_get_active_document",
+                        "inventor_inspect_active_document",
+                        "inventor_list_occurrences",
+                        "inventor_list_assembly_relationships",
+                        "inventor_analyze_interference",
+                        "inventor_get_occurrence_dof",
+                        "inventor_measure_min_distance",
+                        "inventor_validate_assembly",
+                        "inventor_capture_views",
+                        "inventor_capture_section_views",
+                        "inventor_find_visible_occurrences",
+                        "inventor_list_bodies",
+                        "inventor_validate_part_3d",
+                        "inventor_review_part_3d",
+                        "inventor_multimodal_review_part_3d",
+                        "inventor_design_with_review",
+                        "inventor_list_part_features",
+                        "inventor_list_sketches",
+                        "inventor_inspect_sketch",
+                        "inventor_delete_sketch",
+                        "inventor_list_sketch_constraints",
+                        "inventor_list_sketch_dimensions",
+                        "inventor_list_body_faces",
+                        "inventor_list_body_edges",
+                        "inventor_list_occurrence_faces",
+                        "inventor_list_occurrence_edges",
+                    ],
+                    editTools: [
+                        "inventor_rename_sketch",
+                        "inventor_delete_sketch",
+                        "inventor_add_sketch_entities",
+                        "inventor_delete_sketch_entities",
+                        "inventor_edit_sketch_point",
+                        "inventor_edit_sketch_line",
+                        "inventor_edit_sketch_circle",
+                        "inventor_edit_sketch_arc",
+                        "inventor_edit_sketch_ellipse",
+                        "inventor_edit_sketch_elliptical_arc",
+                        "inventor_edit_sketch_spline",
+                        "inventor_edit_sketch_control_point_spline",
+                        "inventor_edit_sketch_text_box",
+                        "inventor_edit_sketch_image",
+                        "inventor_move_sketch_objects",
+                        "inventor_rotate_sketch_objects",
+                        "inventor_offset_sketch_entities",
+                        "inventor_offset_sketch_entities_to_point",
+                        "inventor_add_sketch_fillet",
+                        "inventor_pattern_sketch_rectangular",
+                        "inventor_edit_sketch_pattern_rectangular",
+                        "inventor_pattern_sketch_circular",
+                        "inventor_edit_sketch_pattern_circular",
+                        "inventor_add_sketch_line_constraint",
+                        "inventor_add_sketch_point_constraint",
+                        "inventor_add_sketch_ground_constraint",
+                        "inventor_add_sketch_equal_length_constraint",
+                        "inventor_add_sketch_symmetry_constraint",
+                        "inventor_add_sketch_tangent_constraint",
+                        "inventor_add_sketch_concentric_constraint",
+                        "inventor_add_sketch_equal_radius_constraint",
+                        "inventor_add_sketch_coincident_constraint",
+                        "inventor_add_sketch_midpoint_constraint",
+                        "inventor_add_sketch_midpoint_to_arc_constraint",
+                        "inventor_add_sketch_smooth_constraint",
+                        "inventor_delete_sketch_constraints",
+                        "inventor_add_sketch_dimension",
+                        "inventor_add_sketch_angular_dimension",
+                        "inventor_edit_sketch_dimension",
+                        "inventor_delete_sketch_dimensions",
+                        "inventor_upsert_user_parameters",
+                        "inventor_rename_part_feature",
+                        "inventor_set_part_feature_suppressed",
+                        "inventor_delete_part_feature",
+                        "inventor_delete_work_plane",
+                        "inventor_delete_work_axis",
+                        "inventor_delete_work_point",
+                        "inventor_edit_extrude_feature",
+                        "inventor_edit_revolve_feature",
+                        "inventor_edit_sweep_feature",
+                        "inventor_edit_loft_feature",
+                        "inventor_edit_shell_feature",
+                        "inventor_edit_face_draft_feature",
+                        "inventor_edit_pattern_features_rectangular",
+                        "inventor_edit_pattern_features_circular",
+                        "inventor_edit_mirror_feature",
+                        "inventor_close_document",
+                        "inventor_close_mcp_temp_documents",
+                    ],
+                    creationTools: [
+                        "inventor_create_planar_sketch",
+                        "inventor_create_work_plane_offset",
+                        "inventor_create_work_point",
+                        "inventor_create_work_axis",
+                        "inventor_extrude_sketch",
+                        "inventor_revolve_sketch",
+                        "inventor_create_sweep",
+                        "inventor_create_loft",
+                        "inventor_create_rib",
+                        "inventor_create_drilled_holes",
+                        "inventor_create_shell",
+                        "inventor_create_face_draft",
+                        "inventor_add_edge_fillet",
+                        "inventor_add_edge_chamfer",
+                        "inventor_pattern_features_rectangular",
+                        "inventor_pattern_features_circular",
+                        "inventor_mirror_features",
+                        "inventor_combine_bodies",
+                        "inventor_split_body",
+                        "inventor_create_coil",
+                        "inventor_add_insert_constraint",
+                    ],
+                    backlog3d: [
+                        "sheet metal tools",
+                        "surface tools",
+                        "advanced work features",
+                        "derive/import/decal",
+                        "direct edit tools",
+                        "iLogic automation",
+                    ],
+                }, null, 2),
+            },
+        ],
+    };
+});
+async function main() {
+    const transport = new StdioServerTransport();
+    await server.connect(transport);
+    console.error("mcp-codex listo en stdio");
+}
+main().catch((error) => {
+    console.error("Error iniciando mcp-codex:", error);
+    process.exit(1);
+});
