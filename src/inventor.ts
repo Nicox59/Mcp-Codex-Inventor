@@ -456,6 +456,7 @@ export type InventorSurfaceBodySummary = {
 export type InventorOccurrenceFaceSummary = {
   index: number;
   surfaceType: number;
+  surfaceTypeName: string | null;
   area: number;
   normal: [number, number, number] | null;
 };
@@ -463,6 +464,7 @@ export type InventorOccurrenceFaceSummary = {
 export type InventorBodyFaceSummary = {
   index: number;
   surfaceType: number;
+  surfaceTypeName: string | null;
   area: number;
   normal: [number, number, number] | null;
 };
@@ -549,6 +551,33 @@ export type InventorInsertConstraintSummary = {
   edgeIndexTwo: number;
   offset: string;
   axesOpposed: boolean;
+};
+
+export type InventorAngleConstraintSummary = {
+  name: string;
+  constraintType: "angle";
+  occurrenceOne: string;
+  bodyIndexOne: number;
+  faceIndexOne: number;
+  occurrenceTwo: string;
+  bodyIndexTwo: number;
+  faceIndexTwo: number;
+  angle: string;
+  solutionType: "directed" | "undirected" | "reference_vector" | string;
+};
+
+export type InventorTangentConstraintSummary = {
+  name: string;
+  constraintType: "tangent";
+  entityOneType: "face" | "edge";
+  occurrenceOne: string;
+  bodyIndexOne: number;
+  entityOneIndex: number;
+  occurrenceTwo: string;
+  bodyIndexTwo: number;
+  edgeIndexTwo: number;
+  insideTangency: boolean;
+  offset: string;
 };
 
 export type InventorPartInspection = {
@@ -1100,6 +1129,191 @@ export type InventorInsertConstraintInput = {
   axesOpposed?: boolean;
 };
 
+export type InventorAngleConstraintInput = {
+  occurrenceOne: string;
+  bodyIndexOne?: number;
+  faceIndexOne: number;
+  occurrenceTwo: string;
+  bodyIndexTwo?: number;
+  faceIndexTwo: number;
+  angleExpression: string;
+  solutionType?: "directed" | "undirected";
+};
+
+export type InventorDriveRelationshipInput = {
+  relationshipType?: InventorDriveRelationshipType;
+  relationshipName: string;
+  action?: InventorDriveAction;
+  driveType?: InventorDriveTypeLabel;
+  startValue?: string;
+  endValue?: string;
+  incrementType?: InventorDriveIncrementTypeLabel;
+  increment?: string;
+  collisionDetection?: boolean;
+  driveAdaptivity?: boolean;
+  pauseDelay?: number;
+  repetitionCount?: number;
+  repetitionStartEndStart?: boolean;
+};
+
+export type InventorAddJointInput = {
+  jointType: InventorJointTypeLabel;
+  originOne: InventorJointOriginInput;
+  originTwo: InventorJointOriginInput;
+  flipOriginDirection?: boolean;
+  flipAlignmentDirection?: boolean;
+  visible?: boolean;
+  jointName?: string;
+  gapExpression?: string;
+  linearPositionExpression?: string;
+  angularPositionExpression?: string;
+  linearPositionStartLimitExpression?: string;
+  linearPositionEndLimitExpression?: string;
+  angularPositionStartLimitExpression?: string;
+  angularPositionEndLimitExpression?: string;
+};
+
+export type InventorEditJointInput = {
+  jointName: string;
+  newName?: string;
+  visible?: boolean;
+  suppressed?: boolean;
+  locked?: boolean;
+  flipOriginDirection?: boolean;
+  flipAlignmentDirection?: boolean;
+  gapExpression?: string;
+  linearPositionExpression?: string;
+  angularPositionExpression?: string;
+  hasLinearPositionStartLimit?: boolean;
+  linearPositionStartLimitExpression?: string;
+  hasLinearPositionEndLimit?: boolean;
+  linearPositionEndLimitExpression?: string;
+  hasAngularPositionLimits?: boolean;
+  angularPositionStartLimitExpression?: string;
+  angularPositionEndLimitExpression?: string;
+};
+
+export type InventorConstraintLimitsInput = {
+  constraintName: string;
+  minimumEnabled?: boolean;
+  minimumExpression?: string;
+  maximumEnabled?: boolean;
+  maximumExpression?: string;
+};
+
+export type InventorMotionSweepInput = {
+  relationshipType?: InventorDriveRelationshipType;
+  relationshipName: string;
+  startValue: string;
+  endValue: string;
+  stepCount: number;
+  driveType?: InventorDriveTypeLabel;
+  analyzedOccurrenceNames?: string[];
+  clearanceThresholdCm?: number;
+  restoreToStart?: boolean;
+};
+
+export type InventorTangentConstraintInput = {
+  entityOneType?: "face" | "edge";
+  occurrenceOne: string;
+  bodyIndexOne?: number;
+  entityOneIndex: number;
+  occurrenceTwo: string;
+  bodyIndexTwo?: number;
+  edgeIndexTwo: number;
+  insideTangency?: boolean;
+  offsetExpression?: string;
+};
+
+export type InventorThickenInput = {
+  bodyIndex?: number;
+  faceIndices: number[];
+  distanceExpression: string;
+  direction?: InventorExtentDirection;
+  operation?: InventorFeatureOperation;
+  automaticFaceChain?: boolean;
+  createVerticalSurfaces?: boolean;
+  automaticBlending?: boolean;
+  featureName?: string;
+};
+
+export type InventorThickenFeatureSummary = {
+  name: string;
+  faceCount: number;
+  distance: string;
+  direction: InventorExtentDirection;
+  operation: string | null;
+  bodyCount: number;
+};
+
+export type InventorMoveFaceInput = {
+  bodyIndex?: number;
+  faceIndices: number[];
+  distanceExpression: string;
+  directionMode?: "face_normal" | "work_axis";
+  direction?: InventorRevolveAxis;
+  directionReversed?: boolean;
+  featureName?: string;
+};
+
+export type InventorMoveFaceFeatureSummary = {
+  name: string;
+  faceCount: number;
+  distance: string;
+  directionMode: "face_normal" | "work_axis";
+  directionReversed: boolean;
+  bodyCount: number;
+};
+
+export type InventorKnitInput = {
+  bodyIndices: number[];
+  maximumTolerance?: number;
+  units?: InventorLengthUnits;
+  maintainAsSurface?: boolean;
+  featureName?: string;
+};
+
+export type InventorKnitFeatureSummary = {
+  name: string;
+  surfaceCount: number;
+  maximumToleranceCm: number;
+  maintainAsSurface: boolean;
+  bodyCount: number;
+};
+
+export type InventorDeleteFaceInput = {
+  bodyIndex?: number;
+  faceIndices: number[];
+  heal?: boolean;
+  featureName?: string;
+};
+
+export type InventorDeleteFaceFeatureSummary = {
+  name: string;
+  faceCount: number;
+  heal: boolean;
+  bodyCount: number;
+};
+
+export type InventorReplaceFaceReference = {
+  bodyIndex?: number;
+  faceIndex: number;
+};
+
+export type InventorReplaceFaceInput = {
+  existingBodyIndex?: number;
+  existingFaceIndices: number[];
+  replacementFaces: InventorReplaceFaceReference[];
+  featureName?: string;
+};
+
+export type InventorReplaceFaceFeatureSummary = {
+  name: string;
+  existingFaceCount: number;
+  replacementFaceCount: number;
+  bodyCount: number;
+};
+
 export type InventorWorkPlaneOffsetInput = {
   plane?: InventorSketchPlane;
   workPlaneName?: string;
@@ -1455,6 +1669,134 @@ export type InventorAssemblyRelationshipsSummary = {
   document: InventorDocumentSummary;
   constraints: InventorAssemblyConstraintInfo[];
   joints: InventorAssemblyJointInfo[];
+};
+
+export type InventorDriveRelationshipType = "constraint" | "joint";
+export type InventorDriveAction =
+  | "configure_only"
+  | "go_to_start"
+  | "go_to_end"
+  | "step_forward"
+  | "step_reverse"
+  | "play_forward"
+  | "play_reverse";
+export type InventorDriveTypeLabel = "angle" | "angular_position" | "linear_position" | "offset";
+export type InventorDriveIncrementTypeLabel = "amount_of_value" | "number_of_steps";
+
+export type InventorDrivenRelationshipInfo = {
+  relationshipType: InventorDriveRelationshipType;
+  name: string;
+  kind: string | null;
+  occurrenceOne: string | null;
+  occurrenceTwo: string | null;
+  suppressed: boolean;
+  visible: boolean;
+  healthStatusCode: number;
+  healthStatusName: string | null;
+};
+
+export type InventorDriveSettingsSummary = {
+  isInitialized: boolean;
+  driveType: InventorDriveTypeLabel | string | null;
+  startValue: string | null;
+  endValue: string | null;
+  incrementType: InventorDriveIncrementTypeLabel | string | null;
+  increment: string | null;
+  collisionDetection: boolean;
+  driveAdaptivity: boolean;
+  pauseDelay: number;
+  repetitionCount: number;
+  repetitionStartEndStart: boolean;
+};
+
+export type InventorDriveRelationshipSummary = {
+  document: InventorDocumentSummary;
+  relationship: InventorDrivenRelationshipInfo;
+  driveSettings: InventorDriveSettingsSummary;
+  actionPerformed: InventorDriveAction;
+};
+
+export type InventorJointTypeLabel = "rigid" | "revolute" | "slider" | "cylindrical" | "planar" | "ball";
+export type InventorJointPointIntentLabel =
+  | "start"
+  | "mid"
+  | "end"
+  | "center"
+  | "axis_start"
+  | "axis_mid"
+  | "axis_end"
+  | "planar_face_center";
+
+export type InventorJointOriginInput = {
+  occurrenceName: string;
+  bodyIndex?: number;
+  entityType: "face" | "edge";
+  entityIndex: number;
+  pointIntent?: InventorJointPointIntentLabel;
+  companionEdgeIndex?: number;
+};
+
+export type InventorJointSummary = {
+  name: string;
+  jointType: InventorJointTypeLabel | string;
+  occurrenceOne: string | null;
+  occurrenceTwo: string | null;
+  visible: boolean;
+  suppressed: boolean;
+  locked: boolean;
+  healthStatusCode: number;
+  healthStatusName: string | null;
+  flipOriginDirection: boolean;
+  flipAlignmentDirection: boolean;
+  gap: string | null;
+  linearPosition: string | null;
+  angularPosition: string | null;
+  hasLinearPositionStartLimit: boolean;
+  linearPositionStartLimit: string | null;
+  hasLinearPositionEndLimit: boolean;
+  linearPositionEndLimit: string | null;
+  hasAngularPositionLimits: boolean;
+  angularPositionStartLimit: string | null;
+  angularPositionEndLimit: string | null;
+};
+
+export type InventorJointOperationSummary = {
+  document: InventorDocumentSummary;
+  joint: InventorJointSummary;
+};
+
+export type InventorConstraintLimitsSummary = {
+  minimumEnabled: boolean;
+  minimumExpression: string | null;
+  maximumEnabled: boolean;
+  maximumExpression: string | null;
+};
+
+export type InventorConstraintLimitsConfigurationSummary = {
+  document: InventorDocumentSummary;
+  constraint: InventorAssemblyConstraintInfo;
+  limits: InventorConstraintLimitsSummary;
+};
+
+export type InventorMotionSweepStepSummary = {
+  stepIndex: number;
+  currentValue: string | null;
+  interferenceCount: number;
+  minimumDistanceCm: number | null;
+  minimumDistancePair: [string, string] | null;
+  nearMisses: InventorMinimumDistanceSummary[];
+};
+
+export type InventorMotionSweepReport = {
+  document: InventorDocumentSummary;
+  relationship: InventorDrivenRelationshipInfo;
+  analyzedOccurrenceNames: string[];
+  stepCount: number;
+  clearanceThresholdCm: number | null;
+  steps: InventorMotionSweepStepSummary[];
+  maxInterferenceCount: number;
+  minimumDistanceCm: number | null;
+  restoredToStart: boolean;
 };
 
 export type InventorInterferenceSummary = {
@@ -2284,6 +2626,66 @@ function Get-OccurrenceEdgeRequired($assemblyDefinition, [string]$occurrenceName
   return $body.Edges.Item($edgeIndex)
 }
 
+function Resolve-AssemblyConstraintByName($assemblyDefinition, [string]$constraintName) {
+  foreach ($constraint in $assemblyDefinition.Constraints) {
+    if ([string]::Equals([string]$constraint.Name, [string]$constraintName, [System.StringComparison]::OrdinalIgnoreCase)) {
+      return $constraint
+    }
+  }
+
+  throw "No existe el constraint '$constraintName' en el ensamblaje activo."
+}
+
+function Resolve-AssemblyJointByName($assemblyDefinition, [string]$jointName) {
+  foreach ($joint in $assemblyDefinition.Joints) {
+    if ([string]::Equals([string]$joint.Name, [string]$jointName, [System.StringComparison]::OrdinalIgnoreCase)) {
+      return $joint
+    }
+  }
+
+  throw "No existe el joint '$jointName' en el ensamblaje activo."
+}
+
+function Create-AssemblyJointGeometryIntent($assemblyDefinition, $originPayload) {
+  $occurrenceName = [string]$originPayload.occurrenceName
+  $bodyIndex = if ($null -eq $originPayload.bodyIndex) { 1 } else { [int]$originPayload.bodyIndex }
+  $entityType = [string]$originPayload.entityType
+  $entityIndex = [int]$originPayload.entityIndex
+  $pointIntentLabel = if ([string]::IsNullOrWhiteSpace($originPayload.pointIntent)) { $null } else { [string]$originPayload.pointIntent }
+
+  switch ($entityType) {
+    'edge' {
+      $edge = Get-OccurrenceEdgeRequired $assemblyDefinition $occurrenceName $bodyIndex $entityIndex
+
+      if ([string]::IsNullOrWhiteSpace($pointIntentLabel)) {
+        $geometryTypeName = Convert-CurveTypeName $edge.GeometryType
+        $pointIntentLabel = if (($geometryTypeName -eq 'kCircleCurve') -or ($geometryTypeName -eq 'kCircularArcCurve')) { 'center' } else { 'mid' }
+      }
+
+      return $assemblyDefinition.CreateGeometryIntent($edge, (Resolve-PointIntent $pointIntentLabel))
+    }
+    'face' {
+      $face = Get-OccurrenceFaceRequired $assemblyDefinition $occurrenceName $bodyIndex $entityIndex
+
+      if ($null -ne $originPayload.companionEdgeIndex) {
+        $companionEdge = Get-OccurrenceEdgeRequired $assemblyDefinition $occurrenceName $bodyIndex ([int]$originPayload.companionEdgeIndex)
+        $companionPointIntentLabel = if ([string]::IsNullOrWhiteSpace($pointIntentLabel)) { 'mid' } else { $pointIntentLabel }
+        $companionIntent = $assemblyDefinition.CreateGeometryIntent($companionEdge, (Resolve-PointIntent $companionPointIntentLabel))
+        return $assemblyDefinition.CreateGeometryIntent($face, $companionIntent)
+      }
+
+      if (-not [string]::IsNullOrWhiteSpace($pointIntentLabel)) {
+        return $assemblyDefinition.CreateGeometryIntent($face, (Resolve-PointIntent $pointIntentLabel))
+      }
+
+      return $assemblyDefinition.CreateGeometryIntent($face)
+    }
+    default {
+      throw "Entity type no soportado para joint origin: $entityType"
+    }
+  }
+}
+
 function Get-DrawingViewRequired($sheet, [string]$viewName) {
   foreach ($view in $sheet.DrawingViews) {
     if ([string]::Equals([string]$view.Name, [string]$viewName, [System.StringComparison]::OrdinalIgnoreCase)) {
@@ -2374,8 +2776,13 @@ function Resolve-PartFeatureByName($componentDefinition, [string]$featureName) {
     $componentDefinition.Features.HoleFeatures,
     $componentDefinition.Features.FaceDraftFeatures,
     $componentDefinition.Features.ShellFeatures,
+    $componentDefinition.Features.ThickenFeatures,
+    $componentDefinition.Features.KnitFeatures,
     $componentDefinition.Features.FilletFeatures,
     $componentDefinition.Features.ChamferFeatures,
+    $componentDefinition.Features.MoveFaceFeatures,
+    $componentDefinition.Features.DeleteFaceFeatures,
+    $componentDefinition.Features.ReplaceFaceFeatures,
     $componentDefinition.Features.MirrorFeatures,
     $componentDefinition.Features.CombineFeatures,
     $componentDefinition.Features.SplitFeatures,
@@ -2404,8 +2811,13 @@ function Resolve-PartFeatureRecordByName($componentDefinition, [string]$featureN
     @{ type = 'hole'; collection = $componentDefinition.Features.HoleFeatures },
     @{ type = 'draft'; collection = $componentDefinition.Features.FaceDraftFeatures },
     @{ type = 'shell'; collection = $componentDefinition.Features.ShellFeatures },
+    @{ type = 'thicken'; collection = $componentDefinition.Features.ThickenFeatures },
+    @{ type = 'knit'; collection = $componentDefinition.Features.KnitFeatures },
     @{ type = 'fillet'; collection = $componentDefinition.Features.FilletFeatures },
     @{ type = 'chamfer'; collection = $componentDefinition.Features.ChamferFeatures },
+    @{ type = 'move_face'; collection = $componentDefinition.Features.MoveFaceFeatures },
+    @{ type = 'delete_face'; collection = $componentDefinition.Features.DeleteFaceFeatures },
+    @{ type = 'replace_face'; collection = $componentDefinition.Features.ReplaceFaceFeatures },
     @{ type = 'mirror'; collection = $componentDefinition.Features.MirrorFeatures },
     @{ type = 'combine'; collection = $componentDefinition.Features.CombineFeatures },
     @{ type = 'split'; collection = $componentDefinition.Features.SplitFeatures },
@@ -3522,6 +3934,7 @@ function Get-FaceSummary($face, [int]$index) {
   return [ordered]@{
     index = $index
     surfaceType = [int]$face.SurfaceType
+    surfaceTypeName = Convert-SurfaceTypeName $face.SurfaceType
     area = [double]$face.Evaluator.Area
     normal = $normal
   }
@@ -3759,11 +4172,128 @@ function Convert-CurveTypeName($type) {
   }
 }
 
+function Convert-SurfaceTypeName($type) {
+  try {
+    return [System.Enum]::GetName([Inventor.SurfaceTypeEnum], [int]$type)
+  } catch {
+    return $null
+  }
+}
+
 function Convert-HealthStatusName($status) {
   try {
     return [System.Enum]::GetName([Inventor.HealthStatusEnum], [int]$status)
   } catch {
     return $null
+  }
+}
+
+function Convert-AngleConstraintSolutionTypeLabel($solutionType) {
+  switch ([int]$solutionType) {
+    ([int][Inventor.AngleConstraintSolutionTypeEnum]::kDirectedSolution) { return 'directed' }
+    ([int][Inventor.AngleConstraintSolutionTypeEnum]::kUndirectedSolution) { return 'undirected' }
+    ([int][Inventor.AngleConstraintSolutionTypeEnum]::kReferenceVectorSolution) { return 'reference_vector' }
+    default {
+      try {
+        return [System.Enum]::GetName([Inventor.AngleConstraintSolutionTypeEnum], [int]$solutionType)
+      } catch {
+        return $null
+      }
+    }
+  }
+}
+
+function Resolve-DriveType([string]$driveType) {
+  $normalizedDriveType = if ([string]::IsNullOrWhiteSpace($driveType)) { 'offset' } else { $driveType.ToLowerInvariant() }
+
+  switch ($normalizedDriveType) {
+    'angle' { return [Inventor.DriveTypeEnum]::kDriveAngleType }
+    'angular_position' { return [Inventor.DriveTypeEnum]::kDriveAngularPositionType }
+    'linear_position' { return [Inventor.DriveTypeEnum]::kDriveLinearPositionType }
+    'offset' { return [Inventor.DriveTypeEnum]::kDriveOffsetType }
+    default { throw "Drive type no soportado: $driveType" }
+  }
+}
+
+function Convert-DriveTypeLabel($driveType) {
+  switch ([int]$driveType) {
+    ([int][Inventor.DriveTypeEnum]::kDriveAngleType) { return 'angle' }
+    ([int][Inventor.DriveTypeEnum]::kDriveAngularPositionType) { return 'angular_position' }
+    ([int][Inventor.DriveTypeEnum]::kDriveLinearPositionType) { return 'linear_position' }
+    ([int][Inventor.DriveTypeEnum]::kDriveOffsetType) { return 'offset' }
+    default {
+      try {
+        return [System.Enum]::GetName([Inventor.DriveTypeEnum], [int]$driveType)
+      } catch {
+        return $null
+      }
+    }
+  }
+}
+
+function Resolve-DriveIncrementType([string]$incrementType) {
+  $normalizedIncrementType = if ([string]::IsNullOrWhiteSpace($incrementType)) { 'amount_of_value' } else { $incrementType.ToLowerInvariant() }
+
+  switch ($normalizedIncrementType) {
+    'amount_of_value' { return [Inventor.IncrementTypeEnum]::kIncrementAsAmountOfValue }
+    'number_of_steps' { return [Inventor.IncrementTypeEnum]::kIncrementAsNumberOfSteps }
+    default { throw "Increment type no soportado: $incrementType" }
+  }
+}
+
+function Convert-DriveIncrementTypeLabel($incrementType) {
+  switch ([int]$incrementType) {
+    ([int][Inventor.IncrementTypeEnum]::kIncrementAsAmountOfValue) { return 'amount_of_value' }
+    ([int][Inventor.IncrementTypeEnum]::kIncrementAsNumberOfSteps) { return 'number_of_steps' }
+    default {
+      try {
+        return [System.Enum]::GetName([Inventor.IncrementTypeEnum], [int]$incrementType)
+      } catch {
+        return $null
+      }
+    }
+  }
+}
+
+function Resolve-AssemblyJointType([string]$jointType) {
+  $normalizedJointType = if ([string]::IsNullOrWhiteSpace($jointType)) { 'rigid' } else { $jointType.ToLowerInvariant() }
+
+  switch ($normalizedJointType) {
+    'rigid' { return [Inventor.AssemblyJointTypeEnum]::kRigidJointType }
+    'revolute' { return [Inventor.AssemblyJointTypeEnum]::kRotationalJointType }
+    'slider' { return [Inventor.AssemblyJointTypeEnum]::kSlideJointType }
+    'cylindrical' { return [Inventor.AssemblyJointTypeEnum]::kCylindricalJointType }
+    'planar' { return [Inventor.AssemblyJointTypeEnum]::kPlanarJointType }
+    'ball' { return [Inventor.AssemblyJointTypeEnum]::kBallJointType }
+    default { throw "Joint type no soportado: $jointType" }
+  }
+}
+
+function Convert-AssemblyJointTypeLabel($jointType) {
+  switch ([int]$jointType) {
+    ([int][Inventor.AssemblyJointTypeEnum]::kRigidJointType) { return 'rigid' }
+    ([int][Inventor.AssemblyJointTypeEnum]::kRotationalJointType) { return 'revolute' }
+    ([int][Inventor.AssemblyJointTypeEnum]::kSlideJointType) { return 'slider' }
+    ([int][Inventor.AssemblyJointTypeEnum]::kCylindricalJointType) { return 'cylindrical' }
+    ([int][Inventor.AssemblyJointTypeEnum]::kPlanarJointType) { return 'planar' }
+    ([int][Inventor.AssemblyJointTypeEnum]::kBallJointType) { return 'ball' }
+    default { return Convert-AssemblyJointTypeName $jointType }
+  }
+}
+
+function Resolve-PointIntent([string]$pointIntent) {
+  $normalizedPointIntent = if ([string]::IsNullOrWhiteSpace($pointIntent)) { 'mid' } else { $pointIntent.ToLowerInvariant() }
+
+  switch ($normalizedPointIntent) {
+    'start' { return [Inventor.PointIntentEnum]::kStartPointIntent }
+    'mid' { return [Inventor.PointIntentEnum]::kMidPointIntent }
+    'end' { return [Inventor.PointIntentEnum]::kEndPointIntent }
+    'center' { return [Inventor.PointIntentEnum]::kCenterPointIntent }
+    'axis_start' { return [Inventor.PointIntentEnum]::kAxisStartPointIntent }
+    'axis_mid' { return [Inventor.PointIntentEnum]::kAxisMidPointIntent }
+    'axis_end' { return [Inventor.PointIntentEnum]::kAxisEndPointIntent }
+    'planar_face_center' { return [Inventor.PointIntentEnum]::kPlanarFaceCenterPointIntent }
+    default { throw "Point intent no soportado: $pointIntent" }
   }
 }
 
@@ -3855,6 +4385,188 @@ function Get-AssemblyJointSummary($joint) {
   }
 }
 
+function Get-DrivenRelationshipSummary([string]$relationshipType, $relationship) {
+  if ([string]::Equals($relationshipType, 'joint', [System.StringComparison]::OrdinalIgnoreCase)) {
+    $summary = Get-AssemblyJointSummary $relationship
+    return [ordered]@{
+      relationshipType = 'joint'
+      name = [string]$summary.name
+      kind = $summary.jointTypeName
+      occurrenceOne = $summary.occurrenceOne
+      occurrenceTwo = $summary.occurrenceTwo
+      suppressed = [bool]$summary.suppressed
+      visible = [bool]$summary.visible
+      healthStatusCode = [int]$summary.healthStatusCode
+      healthStatusName = $summary.healthStatusName
+    }
+  }
+
+  $summary = Get-AssemblyConstraintSummary $relationship
+  return [ordered]@{
+    relationshipType = 'constraint'
+    name = [string]$summary.name
+    kind = $summary.constraintType
+    occurrenceOne = $summary.occurrenceOne
+    occurrenceTwo = $summary.occurrenceTwo
+    suppressed = [bool]$summary.suppressed
+    visible = [bool]$summary.visible
+    healthStatusCode = [int]$summary.healthStatusCode
+    healthStatusName = $summary.healthStatusName
+  }
+}
+
+function Get-DriveSettingsSummary($driveSettings) {
+  $incrementTypeLabel = $null
+  $incrementValue = $null
+
+  try {
+    $incrementType = 0
+    $increment = ''
+    $driveSettings.GetIncrement([ref]$incrementType, [ref]$increment)
+    $incrementTypeLabel = Convert-DriveIncrementTypeLabel $incrementType
+    $incrementValue = if ([string]::IsNullOrWhiteSpace([string]$increment)) { $null } else { [string]$increment }
+  } catch {
+    $incrementTypeLabel = $null
+    $incrementValue = $null
+  }
+
+  return [ordered]@{
+    isInitialized = [bool]$driveSettings.IsInitialized
+    driveType = Convert-DriveTypeLabel $driveSettings.DriveType
+    startValue = [string]$driveSettings.StartValue
+    endValue = [string]$driveSettings.EndValue
+    incrementType = $incrementTypeLabel
+    increment = $incrementValue
+    collisionDetection = [bool]$driveSettings.CollisionDetection
+    driveAdaptivity = [bool]$driveSettings.DriveAdaptivity
+    pauseDelay = [double]$driveSettings.PauseDelay
+    repetitionCount = [int]$driveSettings.RepetitionCount
+    repetitionStartEndStart = [bool]$driveSettings.RepetitionStartEndStart
+  }
+}
+
+function Get-AssemblyJointDetailSummary($joint) {
+  $definition = $joint.Definition
+
+  $gap = $null
+  $linearPosition = $null
+  $angularPosition = $null
+  $linearStartLimit = $null
+  $linearEndLimit = $null
+  $angularStartLimit = $null
+  $angularEndLimit = $null
+
+  try { $gap = [string]$definition.Gap.Expression } catch { $gap = $null }
+  try { $linearPosition = [string]$definition.LinearPosition.Expression } catch { $linearPosition = $null }
+  try { $angularPosition = [string]$definition.AngularPosition.Expression } catch { $angularPosition = $null }
+  try { if ([bool]$definition.HasLinearPositionStartLimit) { $linearStartLimit = [string]$definition.LinearPositionStartLimit.Expression } } catch { $linearStartLimit = $null }
+  try { if ([bool]$definition.HasLinearPositionEndLimit) { $linearEndLimit = [string]$definition.LinearPositionEndLimit.Expression } } catch { $linearEndLimit = $null }
+  try { if ([bool]$definition.HasAngularPositionLimits) { $angularStartLimit = [string]$definition.AngularPositionStartLimit.Expression } } catch { $angularStartLimit = $null }
+  try { if ([bool]$definition.HasAngularPositionLimits) { $angularEndLimit = [string]$definition.AngularPositionEndLimit.Expression } } catch { $angularEndLimit = $null }
+  try { $occurrenceOneName = [string]$joint.OccurrenceOne.Name } catch { $occurrenceOneName = $null }
+  try { $occurrenceTwoName = [string]$joint.OccurrenceTwo.Name } catch { $occurrenceTwoName = $null }
+  try { $hasLinearPositionStartLimit = [bool]$definition.HasLinearPositionStartLimit } catch { $hasLinearPositionStartLimit = $false }
+  try { $hasLinearPositionEndLimit = [bool]$definition.HasLinearPositionEndLimit } catch { $hasLinearPositionEndLimit = $false }
+  try { $hasAngularPositionLimits = [bool]$definition.HasAngularPositionLimits } catch { $hasAngularPositionLimits = $false }
+
+  return [ordered]@{
+    name = [string]$joint.Name
+    jointType = Convert-AssemblyJointTypeLabel $definition.JointType
+    occurrenceOne = $occurrenceOneName
+    occurrenceTwo = $occurrenceTwoName
+    visible = [bool]$joint.Visible
+    suppressed = [bool]$joint.Suppressed
+    locked = [bool]$joint.Locked
+    healthStatusCode = [int]$joint.HealthStatus
+    healthStatusName = Convert-HealthStatusName $joint.HealthStatus
+    flipOriginDirection = [bool]$definition.FlipOriginDirection
+    flipAlignmentDirection = [bool]$definition.FlipAlignmentDirection
+    gap = $gap
+    linearPosition = $linearPosition
+    angularPosition = $angularPosition
+    hasLinearPositionStartLimit = $hasLinearPositionStartLimit
+    linearPositionStartLimit = $linearStartLimit
+    hasLinearPositionEndLimit = $hasLinearPositionEndLimit
+    linearPositionEndLimit = $linearEndLimit
+    hasAngularPositionLimits = $hasAngularPositionLimits
+    angularPositionStartLimit = $angularStartLimit
+    angularPositionEndLimit = $angularEndLimit
+  }
+}
+
+function Get-DrivenRelationshipCurrentValue([string]$relationshipType, $relationship) {
+  if ([string]::Equals($relationshipType, 'joint', [System.StringComparison]::OrdinalIgnoreCase)) {
+    $summary = Get-AssemblyJointDetailSummary $relationship
+
+    if (-not [string]::IsNullOrWhiteSpace($summary.angularPosition)) {
+      return $summary.angularPosition
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($summary.linearPosition)) {
+      return $summary.linearPosition
+    }
+
+    return $summary.gap
+  }
+
+  switch ([int]$relationship.Type) {
+    ([int][Inventor.ObjectTypeEnum]::kMateConstraintObject) { return [string]$relationship.Offset.Expression }
+    ([int][Inventor.ObjectTypeEnum]::kFlushConstraintObject) { return [string]$relationship.Offset.Expression }
+    ([int][Inventor.ObjectTypeEnum]::kAngleConstraintObject) { return [string]$relationship.Angle.Expression }
+    ([int][Inventor.ObjectTypeEnum]::kInsertConstraintObject) { return [string]$relationship.Distance.Expression }
+    ([int][Inventor.ObjectTypeEnum]::kTangentConstraintObject) { return [string]$relationship.Offset.Expression }
+    default { return $null }
+  }
+}
+
+function Get-ConstraintLimitsSummary($constraint) {
+  try {
+    $limits = $constraint.ConstraintLimits
+  } catch {
+    throw "El constraint '$([string]$constraint.Name)' no expone ConstraintLimits."
+  }
+
+  $minimumEnabled = $false
+  $minimumExpression = $null
+  $maximumEnabled = $false
+  $maximumExpression = $null
+
+  try {
+    $minimumEnabled = [bool]$limits.MinimumEnabled
+  } catch {
+    $minimumEnabled = $false
+  }
+
+  if ($minimumEnabled) {
+    try {
+      $minimumExpression = [string]$limits.Minimum.Expression
+    } catch {
+      $minimumExpression = $null
+    }
+  }
+
+  try {
+    $maximumEnabled = [bool]$limits.MaximumEnabled
+  } catch {
+    $maximumEnabled = $false
+  }
+
+  if ($maximumEnabled) {
+    try {
+      $maximumExpression = [string]$limits.Maximum.Expression
+    } catch {
+      $maximumExpression = $null
+    }
+  }
+
+  return [ordered]@{
+    minimumEnabled = $minimumEnabled
+    minimumExpression = $minimumExpression
+    maximumEnabled = $maximumEnabled
+    maximumExpression = $maximumExpression
+  }
+}
+
 function Get-OccurrenceDofSummary($occurrence) {
   $translationDegreesCount = 0
   $rotationDegreesCount = 0
@@ -3898,6 +4610,73 @@ function Get-OccurrencePairKey([string]$occurrenceOne, [string]$occurrenceTwo) {
   }
 
   return "$occurrenceTwo|$occurrenceOne"
+}
+
+function Get-SelectedAssemblyOccurrences($componentDefinition, $occurrenceNames) {
+  $selectedOccurrences = @()
+
+  if ($null -ne $occurrenceNames) {
+    foreach ($occurrenceName in $occurrenceNames) {
+      $selectedOccurrences += Get-OccurrenceRequired $componentDefinition ([string]$occurrenceName)
+    }
+  } else {
+    foreach ($occurrence in $componentDefinition.Occurrences) {
+      if (-not [bool]$occurrence.Suppressed) {
+        $selectedOccurrences += $occurrence
+      }
+    }
+  }
+
+  return $selectedOccurrences
+}
+
+function Get-OccurrenceDistanceSweepSummary($app, $selectedOccurrences, $clearanceThresholdCm) {
+  $minimumDistance = $null
+  $minimumPair = $null
+  $nearMisses = @()
+
+  for ($i = 0; $i -lt $selectedOccurrences.Count; $i++) {
+    for ($j = $i + 1; $j -lt $selectedOccurrences.Count; $j++) {
+      $occurrenceOne = $selectedOccurrences[$i]
+      $occurrenceTwo = $selectedOccurrences[$j]
+      $status = 'ok'
+      $distance = $null
+      $error = $null
+
+      try {
+        $distance = [double]$app.MeasureTools.GetMinimumDistance($occurrenceOne, $occurrenceTwo)
+
+        if ($distance -le 0) {
+          $status = 'coincident_or_touching'
+        }
+      } catch {
+        $status = 'error'
+        $distance = $null
+        $error = $_.Exception.Message
+      }
+
+      if (($null -ne $distance) -and (($null -eq $minimumDistance) -or ($distance -lt $minimumDistance))) {
+        $minimumDistance = $distance
+        $minimumPair = @([string]$occurrenceOne.Name, [string]$occurrenceTwo.Name)
+      }
+
+      if (($null -ne $clearanceThresholdCm) -and ($status -ne 'error') -and ($null -ne $distance) -and ($distance -lt [double]$clearanceThresholdCm)) {
+        $nearMisses += [ordered]@{
+          occurrenceOne = [string]$occurrenceOne.Name
+          occurrenceTwo = [string]$occurrenceTwo.Name
+          distanceCm = $distance
+          status = $status
+          error = $error
+        }
+      }
+    }
+  }
+
+  return [ordered]@{
+    minimumDistanceCm = $minimumDistance
+    minimumDistancePair = $minimumPair
+    nearMisses = $nearMisses
+  }
 }
 
 function Get-InterferenceSummaries($app, $componentDefinition, $selectedOccurrences) {
@@ -7576,6 +8355,471 @@ Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
 `, 180000);
 }
 
+export async function addInventorJoint(
+  input: InventorAddJointInput,
+): Promise<InventorCommandResult<InventorJointOperationSummary>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<InventorJointOperationSummary>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$originOne = Create-AssemblyJointGeometryIntent $componentDefinition $payload.originOne
+$originTwo = Create-AssemblyJointGeometryIntent $componentDefinition $payload.originTwo
+$jointDefinition = $componentDefinition.Joints.CreateAssemblyJointDefinition((Resolve-AssemblyJointType ([string]$payload.jointType)), $originOne, $originTwo)
+
+if ($null -ne $payload.flipOriginDirection) {
+  $jointDefinition.FlipOriginDirection = [bool]$payload.flipOriginDirection
+}
+
+if ($null -ne $payload.flipAlignmentDirection) {
+  $jointDefinition.FlipAlignmentDirection = [bool]$payload.flipAlignmentDirection
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.gapExpression)) {
+  $jointDefinition.Gap = [string]$payload.gapExpression
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.linearPositionExpression)) {
+  $jointDefinition.LinearPosition = [string]$payload.linearPositionExpression
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.angularPositionExpression)) {
+  $jointDefinition.AngularPosition = [string]$payload.angularPositionExpression
+}
+
+if ((-not [string]::IsNullOrWhiteSpace($payload.linearPositionStartLimitExpression)) -or (-not [string]::IsNullOrWhiteSpace($payload.linearPositionEndLimitExpression))) {
+  if (-not [string]::IsNullOrWhiteSpace($payload.linearPositionStartLimitExpression)) {
+    $jointDefinition.HasLinearPositionStartLimit = $true
+    $jointDefinition.LinearPositionStartLimit = [string]$payload.linearPositionStartLimitExpression
+  }
+
+  if (-not [string]::IsNullOrWhiteSpace($payload.linearPositionEndLimitExpression)) {
+    $jointDefinition.HasLinearPositionEndLimit = $true
+    $jointDefinition.LinearPositionEndLimit = [string]$payload.linearPositionEndLimitExpression
+  }
+}
+
+if ((-not [string]::IsNullOrWhiteSpace($payload.angularPositionStartLimitExpression)) -or (-not [string]::IsNullOrWhiteSpace($payload.angularPositionEndLimitExpression))) {
+  $jointDefinition.HasAngularPositionLimits = $true
+
+  if (-not [string]::IsNullOrWhiteSpace($payload.angularPositionStartLimitExpression)) {
+    $jointDefinition.AngularPositionStartLimit = [string]$payload.angularPositionStartLimitExpression
+  }
+
+  if (-not [string]::IsNullOrWhiteSpace($payload.angularPositionEndLimitExpression)) {
+    $jointDefinition.AngularPositionEndLimit = [string]$payload.angularPositionEndLimitExpression
+  }
+}
+
+$joint = $componentDefinition.Joints.Add($jointDefinition)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.jointName)) {
+  $joint.Name = [string]$payload.jointName
+}
+
+if ($null -ne $payload.visible) {
+  $joint.Visible = [bool]$payload.visible
+}
+
+try {
+  $doc.Update()
+} catch {
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  joint = Get-AssemblyJointDetailSummary $joint
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 14 -Compress))
+`, 180000);
+}
+
+export async function editInventorJoint(
+  input: InventorEditJointInput,
+): Promise<InventorCommandResult<InventorJointOperationSummary>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<InventorJointOperationSummary>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$joint = Resolve-AssemblyJointByName $componentDefinition ([string]$payload.jointName)
+$definition = $joint.Definition
+
+if (-not [string]::IsNullOrWhiteSpace($payload.newName)) {
+  $joint.Name = [string]$payload.newName
+}
+
+if ($null -ne $payload.visible) {
+  $joint.Visible = [bool]$payload.visible
+}
+
+if ($null -ne $payload.suppressed) {
+  $joint.Suppressed = [bool]$payload.suppressed
+}
+
+if ($null -ne $payload.locked) {
+  $joint.Locked = [bool]$payload.locked
+}
+
+if ($null -ne $payload.flipOriginDirection) {
+  $definition.FlipOriginDirection = [bool]$payload.flipOriginDirection
+}
+
+if ($null -ne $payload.flipAlignmentDirection) {
+  $definition.FlipAlignmentDirection = [bool]$payload.flipAlignmentDirection
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.gapExpression)) {
+  $definition.Gap = [string]$payload.gapExpression
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.linearPositionExpression)) {
+  $definition.LinearPosition = [string]$payload.linearPositionExpression
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.angularPositionExpression)) {
+  $definition.AngularPosition = [string]$payload.angularPositionExpression
+}
+
+if ($null -ne $payload.hasLinearPositionStartLimit) {
+  $definition.HasLinearPositionStartLimit = [bool]$payload.hasLinearPositionStartLimit
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.linearPositionStartLimitExpression)) {
+  if (-not [bool]$definition.HasLinearPositionStartLimit) {
+    $definition.HasLinearPositionStartLimit = $true
+  }
+  $definition.LinearPositionStartLimit = [string]$payload.linearPositionStartLimitExpression
+}
+
+if ($null -ne $payload.hasLinearPositionEndLimit) {
+  $definition.HasLinearPositionEndLimit = [bool]$payload.hasLinearPositionEndLimit
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.linearPositionEndLimitExpression)) {
+  if (-not [bool]$definition.HasLinearPositionEndLimit) {
+    $definition.HasLinearPositionEndLimit = $true
+  }
+  $definition.LinearPositionEndLimit = [string]$payload.linearPositionEndLimitExpression
+}
+
+if ($null -ne $payload.hasAngularPositionLimits) {
+  $definition.HasAngularPositionLimits = [bool]$payload.hasAngularPositionLimits
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.angularPositionStartLimitExpression)) {
+  if (-not [bool]$definition.HasAngularPositionLimits) {
+    $definition.HasAngularPositionLimits = $true
+  }
+  $definition.AngularPositionStartLimit = [string]$payload.angularPositionStartLimitExpression
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.angularPositionEndLimitExpression)) {
+  if (-not [bool]$definition.HasAngularPositionLimits) {
+    $definition.HasAngularPositionLimits = $true
+  }
+  $definition.AngularPositionEndLimit = [string]$payload.angularPositionEndLimitExpression
+}
+
+try {
+  $doc.Update()
+} catch {
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  joint = Get-AssemblyJointDetailSummary $joint
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 14 -Compress))
+`, 180000);
+}
+
+export async function driveInventorRelationship(
+  input: InventorDriveRelationshipInput,
+): Promise<InventorCommandResult<InventorDriveRelationshipSummary>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<InventorDriveRelationshipSummary>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$assemblyDefinition = $doc.ComponentDefinition
+$relationshipType = if ([string]::IsNullOrWhiteSpace($payload.relationshipType)) { 'constraint' } else { [string]$payload.relationshipType }
+
+switch ($relationshipType) {
+  'constraint' {
+    $relationship = Resolve-AssemblyConstraintByName $assemblyDefinition ([string]$payload.relationshipName)
+  }
+  'joint' {
+    $relationship = Resolve-AssemblyJointByName $assemblyDefinition ([string]$payload.relationshipName)
+  }
+  default {
+    throw "Relationship type no soportado: $relationshipType"
+  }
+}
+
+$driveSettings = $relationship.DriveSettings
+
+if (-not [string]::IsNullOrWhiteSpace($payload.driveType)) {
+  $driveSettings.DriveType = (Resolve-DriveType ([string]$payload.driveType))
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.startValue)) {
+  $driveSettings.StartValue = [string]$payload.startValue
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.endValue)) {
+  $driveSettings.EndValue = [string]$payload.endValue
+}
+
+$hasIncrementType = -not [string]::IsNullOrWhiteSpace([string]$payload.incrementType)
+$hasIncrement = -not [string]::IsNullOrWhiteSpace([string]$payload.increment)
+
+if ($hasIncrementType -or $hasIncrement) {
+  if (-not $hasIncrement) {
+    throw "increment es obligatorio cuando se configura incrementType."
+  }
+
+  $incrementTypeLabel = if ($hasIncrementType) { [string]$payload.incrementType } else { 'amount_of_value' }
+  $driveSettings.SetIncrement((Resolve-DriveIncrementType $incrementTypeLabel), [string]$payload.increment)
+}
+
+if ($null -ne $payload.collisionDetection) {
+  $driveSettings.CollisionDetection = [bool]$payload.collisionDetection
+}
+
+if ($null -ne $payload.driveAdaptivity) {
+  $driveSettings.DriveAdaptivity = [bool]$payload.driveAdaptivity
+}
+
+if ($null -ne $payload.pauseDelay) {
+  $driveSettings.PauseDelay = [double]$payload.pauseDelay
+}
+
+if ($null -ne $payload.repetitionCount) {
+  $driveSettings.RepetitionCount = [int]$payload.repetitionCount
+}
+
+if ($null -ne $payload.repetitionStartEndStart) {
+  $driveSettings.RepetitionStartEndStart = [bool]$payload.repetitionStartEndStart
+}
+
+$action = if ([string]::IsNullOrWhiteSpace($payload.action)) { 'configure_only' } else { [string]$payload.action }
+
+switch ($action) {
+  'configure_only' { }
+  'go_to_start' { $driveSettings.GoToStart() }
+  'go_to_end' { $driveSettings.GoToEnd() }
+  'step_forward' { $driveSettings.StepForward() }
+  'step_reverse' { $driveSettings.StepReverse() }
+  'play_forward' { $driveSettings.PlayForward() }
+  'play_reverse' { $driveSettings.PlayReverse() }
+  default { throw "Action no soportada: $action" }
+}
+
+try {
+  $doc.Update()
+} catch {
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  relationship = Get-DrivenRelationshipSummary $relationshipType $relationship
+  driveSettings = Get-DriveSettingsSummary $driveSettings
+  actionPerformed = $action
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 300000);
+}
+
+export async function sweepInventorRelationshipMotion(
+  input: InventorMotionSweepInput,
+): Promise<InventorCommandResult<InventorMotionSweepReport>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<InventorMotionSweepReport>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$relationshipType = if ([string]::IsNullOrWhiteSpace($payload.relationshipType)) { 'constraint' } else { [string]$payload.relationshipType }
+$stepCount = [int]$payload.stepCount
+
+if ($stepCount -lt 2) {
+  throw 'stepCount debe ser al menos 2.'
+}
+
+switch ($relationshipType) {
+  'constraint' {
+    $relationship = Resolve-AssemblyConstraintByName $componentDefinition ([string]$payload.relationshipName)
+  }
+  'joint' {
+    $relationship = Resolve-AssemblyJointByName $componentDefinition ([string]$payload.relationshipName)
+  }
+  default {
+    throw "Relationship type no soportado: $relationshipType"
+  }
+}
+
+$driveSettings = $relationship.DriveSettings
+
+if (-not [string]::IsNullOrWhiteSpace($payload.driveType)) {
+  $driveSettings.DriveType = (Resolve-DriveType ([string]$payload.driveType))
+}
+
+$driveSettings.StartValue = [string]$payload.startValue
+$driveSettings.EndValue = [string]$payload.endValue
+$driveSettings.SetIncrement([Inventor.IncrementTypeEnum]::kIncrementAsNumberOfSteps, [string]([Math]::Max(1, $stepCount - 1)))
+$selectedOccurrences = Get-SelectedAssemblyOccurrences $componentDefinition $payload.analyzedOccurrenceNames
+$clearanceThresholdCm = if ($null -eq $payload.clearanceThresholdCm) { $null } else { [double]$payload.clearanceThresholdCm }
+$steps = @()
+$driveSettings.GoToStart()
+
+try {
+  $doc.Update()
+} catch {
+}
+
+for ($stepIndex = 0; $stepIndex -lt $stepCount; $stepIndex++) {
+  $interferences = Get-InterferenceSummaries $app $componentDefinition $selectedOccurrences
+  $distanceSummary = Get-OccurrenceDistanceSweepSummary $app $selectedOccurrences $clearanceThresholdCm
+
+  $steps += [ordered]@{
+    stepIndex = $stepIndex
+    currentValue = Get-DrivenRelationshipCurrentValue $relationshipType $relationship
+    interferenceCount = [int]$interferences.Count
+    minimumDistanceCm = $distanceSummary.minimumDistanceCm
+    minimumDistancePair = $distanceSummary.minimumDistancePair
+    nearMisses = $distanceSummary.nearMisses
+  }
+
+  if ($stepIndex -lt ($stepCount - 1)) {
+    $driveSettings.StepForward()
+    try {
+      $doc.Update()
+    } catch {
+    }
+  }
+}
+
+$restoreToStart = if ($null -eq $payload.restoreToStart) { $true } else { [bool]$payload.restoreToStart }
+
+if ($restoreToStart) {
+  $driveSettings.GoToStart()
+  try {
+    $doc.Update()
+  } catch {
+  }
+}
+
+$maxInterferenceCount = 0
+$minimumDistance = $null
+
+foreach ($step in $steps) {
+  if ([int]$step.interferenceCount -gt $maxInterferenceCount) {
+    $maxInterferenceCount = [int]$step.interferenceCount
+  }
+
+  if (($null -ne $step.minimumDistanceCm) -and (($null -eq $minimumDistance) -or ([double]$step.minimumDistanceCm -lt $minimumDistance))) {
+    $minimumDistance = [double]$step.minimumDistanceCm
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  relationship = Get-DrivenRelationshipSummary $relationshipType $relationship
+  analyzedOccurrenceNames = @($selectedOccurrences | ForEach-Object { [string]$_.Name })
+  stepCount = $stepCount
+  clearanceThresholdCm = $clearanceThresholdCm
+  steps = $steps
+  maxInterferenceCount = $maxInterferenceCount
+  minimumDistanceCm = $minimumDistance
+  restoredToStart = $restoreToStart
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 16 -Compress))
+`, 300000);
+}
+
+export async function configureInventorConstraintLimits(
+  input: InventorConstraintLimitsInput,
+): Promise<InventorCommandResult<InventorConstraintLimitsConfigurationSummary>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<InventorConstraintLimitsConfigurationSummary>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$assemblyDefinition = $doc.ComponentDefinition
+$constraint = Resolve-AssemblyConstraintByName $assemblyDefinition ([string]$payload.constraintName)
+
+try {
+  $limits = $constraint.ConstraintLimits
+} catch {
+  throw "El constraint '$([string]$payload.constraintName)' no expone ConstraintLimits."
+}
+
+if ($null -ne $payload.minimumEnabled) {
+  $limits.MinimumEnabled = [bool]$payload.minimumEnabled
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.minimumExpression)) {
+  if (-not [bool]$limits.MinimumEnabled) {
+    $limits.MinimumEnabled = $true
+  }
+
+  $limits.Minimum.Expression = [string]$payload.minimumExpression
+}
+
+if ($null -ne $payload.maximumEnabled) {
+  $limits.MaximumEnabled = [bool]$payload.maximumEnabled
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.maximumExpression)) {
+  if (-not [bool]$limits.MaximumEnabled) {
+    $limits.MaximumEnabled = $true
+  }
+
+  $limits.Maximum.Expression = [string]$payload.maximumExpression
+}
+
+try {
+  $doc.Update()
+} catch {
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  constraint = Get-AssemblyConstraintSummary $constraint
+  limits = Get-ConstraintLimitsSummary $constraint
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
 export async function analyzeInventorInterference(
   occurrenceNames?: string[],
 ): Promise<InventorCommandResult<InventorAssemblyInterferenceReport>> {
@@ -9351,8 +10595,13 @@ $collections = @(
   @{ type = 'hole'; collection = $componentDefinition.Features.HoleFeatures },
   @{ type = 'draft'; collection = $componentDefinition.Features.FaceDraftFeatures },
   @{ type = 'shell'; collection = $componentDefinition.Features.ShellFeatures },
+  @{ type = 'thicken'; collection = $componentDefinition.Features.ThickenFeatures },
+  @{ type = 'knit'; collection = $componentDefinition.Features.KnitFeatures },
   @{ type = 'fillet'; collection = $componentDefinition.Features.FilletFeatures },
   @{ type = 'chamfer'; collection = $componentDefinition.Features.ChamferFeatures },
+  @{ type = 'move_face'; collection = $componentDefinition.Features.MoveFaceFeatures },
+  @{ type = 'delete_face'; collection = $componentDefinition.Features.DeleteFaceFeatures },
+  @{ type = 'replace_face'; collection = $componentDefinition.Features.ReplaceFaceFeatures },
   @{ type = 'mirror'; collection = $componentDefinition.Features.MirrorFeatures },
   @{ type = 'combine'; collection = $componentDefinition.Features.CombineFeatures },
   @{ type = 'split'; collection = $componentDefinition.Features.SplitFeatures },
@@ -9857,6 +11106,318 @@ $result = [ordered]@{
     fixedPlaneName = [string]$definition.PullDirection.Name
     angle = [string]$definition.DraftAngle.Expression
     directionReversed = [bool]$definition.PullDirectionReversed
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function createInventorThicken(
+  input: InventorThickenInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorThickenFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorThickenFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$bodyIndex = if ($null -eq $payload.bodyIndex) { 1 } else { [int]$payload.bodyIndex }
+$body = Get-BodyRequired $componentDefinition $bodyIndex
+$faces = $app.TransientObjects.CreateObjectCollection()
+
+foreach ($faceIndexValue in $payload.faceIndices) {
+  $faceIndex = [int]$faceIndexValue
+
+  if ($body.Faces.Count -lt $faceIndex) {
+    throw "El body $bodyIndex no tiene la face index $faceIndex."
+  }
+
+  $faces.Add($body.Faces.Item($faceIndex)) | Out-Null
+}
+
+$directionLabel = if ([string]::IsNullOrWhiteSpace($payload.direction)) { 'positive' } else { [string]$payload.direction }
+$operationLabel = if ([string]::IsNullOrWhiteSpace($payload.operation)) { 'new_body' } else { [string]$payload.operation }
+$automaticFaceChain = if ($null -eq $payload.automaticFaceChain) { $true } else { [bool]$payload.automaticFaceChain }
+$createVerticalSurfaces = if ($null -eq $payload.createVerticalSurfaces) { $true } else { [bool]$payload.createVerticalSurfaces }
+$automaticBlending = if ($null -eq $payload.automaticBlending) { $true } else { [bool]$payload.automaticBlending }
+$feature = $componentDefinition.Features.ThickenFeatures.Add(
+  $faces,
+  [string]$payload.distanceExpression,
+  (Resolve-ExtentDirection $directionLabel),
+  (Resolve-FeatureOperation $operationLabel),
+  $automaticFaceChain,
+  $createVerticalSurfaces,
+  $automaticBlending
+)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$effectiveDirection = try { Convert-ExtentDirectionLabel $feature.Direction } catch { $directionLabel }
+$effectiveOperation = try { Convert-FeatureOperationLabel $feature.Operation } catch { $operationLabel }
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    faceCount = [int]$faces.Count
+    distance = [string]$feature.Distance.Expression
+    direction = $effectiveDirection
+    operation = $effectiveOperation
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function createInventorMoveFace(
+  input: InventorMoveFaceInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorMoveFaceFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorMoveFaceFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$bodyIndex = if ($null -eq $payload.bodyIndex) { 1 } else { [int]$payload.bodyIndex }
+$body = Get-BodyRequired $componentDefinition $bodyIndex
+$faceCollection = $app.TransientObjects.CreateFaceCollection()
+$firstFace = $null
+
+foreach ($faceIndexValue in $payload.faceIndices) {
+  $faceIndex = [int]$faceIndexValue
+
+  if ($body.Faces.Count -lt $faceIndex) {
+    throw "El body $bodyIndex no tiene la face index $faceIndex."
+  }
+
+  $face = $body.Faces.Item($faceIndex)
+  if ($null -eq $firstFace) {
+    $firstFace = $face
+  }
+
+  $faceCollection.Add($face) | Out-Null
+}
+
+$definition = $componentDefinition.Features.MoveFaceFeatures.CreateDefinition($faceCollection)
+$directionMode = if ([string]::IsNullOrWhiteSpace($payload.directionMode)) { 'face_normal' } else { [string]$payload.directionMode }
+$directionReversed = if ($null -eq $payload.directionReversed) { $false } else { [bool]$payload.directionReversed }
+
+switch ($directionMode) {
+  'face_normal' {
+    if ($null -eq $firstFace) {
+      throw 'Debes indicar al menos una face para move face.'
+    }
+
+    try {
+      $directionObject = $app.TransientGeometry.CreateVector(
+        [double]$firstFace.Geometry.Normal.X,
+        [double]$firstFace.Geometry.Normal.Y,
+        [double]$firstFace.Geometry.Normal.Z
+      )
+    } catch {
+      throw 'No se pudo obtener la normal de la primera face. Usa directionMode=work_axis para esta geometria.'
+    }
+  }
+  'work_axis' {
+    if ([string]::IsNullOrWhiteSpace($payload.direction)) {
+      throw 'direction es obligatorio cuando directionMode=work_axis.'
+    }
+
+    $directionObject = Resolve-WorkAxis $componentDefinition ([string]$payload.direction)
+  }
+  default {
+    throw "Direction mode no soportado: $directionMode"
+  }
+}
+
+$definition.SetDirectionAndDistanceMoveType([string]$payload.distanceExpression, $directionObject, $directionReversed)
+$feature = $componentDefinition.Features.MoveFaceFeatures.Add($definition)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$distance = $null
+try {
+  $distance = [string]$feature.Definition.MoveFaceTypeDefinition.Distance.Expression
+} catch {
+  $distance = [string]$payload.distanceExpression
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    faceCount = [int]$faceCollection.Count
+    distance = $distance
+    directionMode = $directionMode
+    directionReversed = $directionReversed
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function createInventorKnit(
+  input: InventorKnitInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorKnitFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorKnitFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$surfaces = $app.TransientObjects.CreateObjectCollection()
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$maximumToleranceCm = if ($null -eq $payload.maximumTolerance) { 0.01 } else { Convert-LengthToCm ([double]$payload.maximumTolerance) $units }
+$maintainAsSurface = if ($null -eq $payload.maintainAsSurface) { $false } else { [bool]$payload.maintainAsSurface }
+
+foreach ($bodyIndexValue in $payload.bodyIndices) {
+  $surfaces.Add((Get-BodyRequired $componentDefinition ([int]$bodyIndexValue))) | Out-Null
+}
+
+$feature = $componentDefinition.Features.KnitFeatures.Add($surfaces, $maximumToleranceCm, $maintainAsSurface)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    surfaceCount = [int]$surfaces.Count
+    maximumToleranceCm = [double]$feature.MaximumTolerance
+    maintainAsSurface = [bool]$feature.MaintainAsSurface
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function createInventorDeleteFace(
+  input: InventorDeleteFaceInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorDeleteFaceFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorDeleteFaceFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$bodyIndex = if ($null -eq $payload.bodyIndex) { 1 } else { [int]$payload.bodyIndex }
+$body = Get-BodyRequired $componentDefinition $bodyIndex
+$faces = $app.TransientObjects.CreateObjectCollection()
+$heal = if ($null -eq $payload.heal) { $true } else { [bool]$payload.heal }
+
+foreach ($faceIndexValue in $payload.faceIndices) {
+  $faceIndex = [int]$faceIndexValue
+
+  if ($body.Faces.Count -lt $faceIndex) {
+    throw "El body $bodyIndex no tiene la face index $faceIndex."
+  }
+
+  $faces.Add($body.Faces.Item($faceIndex)) | Out-Null
+}
+
+$feature = $componentDefinition.Features.DeleteFaceFeatures.Add($faces, $heal)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    faceCount = [int]$faces.Count
+    heal = $heal
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function createInventorReplaceFace(
+  input: InventorReplaceFaceInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorReplaceFaceFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorReplaceFaceFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$existingBodyIndex = if ($null -eq $payload.existingBodyIndex) { 1 } else { [int]$payload.existingBodyIndex }
+$existingBody = Get-BodyRequired $componentDefinition $existingBodyIndex
+$existingFaces = $app.TransientObjects.CreateFaceCollection()
+$replacementFaces = $app.TransientObjects.CreateObjectCollection()
+
+foreach ($existingFaceIndexValue in $payload.existingFaceIndices) {
+  $existingFaceIndex = [int]$existingFaceIndexValue
+
+  if ($existingBody.Faces.Count -lt $existingFaceIndex) {
+    throw "El body $existingBodyIndex no tiene la face index $existingFaceIndex."
+  }
+
+  $existingFaces.Add($existingBody.Faces.Item($existingFaceIndex)) | Out-Null
+}
+
+foreach ($replacementFacePayload in $payload.replacementFaces) {
+  $replacementBodyIndex = if ($null -eq $replacementFacePayload.bodyIndex) { $existingBodyIndex } else { [int]$replacementFacePayload.bodyIndex }
+  $replacementFaceIndex = [int]$replacementFacePayload.faceIndex
+  $replacementBody = Get-BodyRequired $componentDefinition $replacementBodyIndex
+
+  if ($replacementBody.Faces.Count -lt $replacementFaceIndex) {
+    throw "El body $replacementBodyIndex no tiene la face index $replacementFaceIndex."
+  }
+
+  $replacementFaces.Add($replacementBody.Faces.Item($replacementFaceIndex)) | Out-Null
+}
+
+$definition = $componentDefinition.Features.ReplaceFaceFeatures.CreateDefinition($existingFaces, $replacementFaces)
+$feature = $componentDefinition.Features.ReplaceFaceFeatures.Add($definition)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = [ordered]@{
+    name = [string]$feature.Name
+    existingFaceCount = [int]$existingFaces.Count
+    replacementFaceCount = [int]$replacementFaces.Count
+    bodyCount = [int]$componentDefinition.SurfaceBodies.Count
   }
 }
 
@@ -10713,25 +12274,7 @@ $body = $occurrence.SurfaceBodies.Item($bodyIndex)
 $faces = @()
 
 for ($i = 1; $i -le $body.Faces.Count; $i++) {
-  $face = $body.Faces.Item($i)
-  $normal = $null
-
-  try {
-    $normal = @(
-      [double]$face.Geometry.Normal.X,
-      [double]$face.Geometry.Normal.Y,
-      [double]$face.Geometry.Normal.Z
-    )
-  } catch {
-    $normal = $null
-  }
-
-  $faces += [ordered]@{
-    index = $i
-    surfaceType = [int]$face.SurfaceType
-    area = [double]$face.Evaluator.Area
-    normal = $normal
-  }
+  $faces += Get-FaceSummary ($body.Faces.Item($i)) $i
 }
 
 $result = [ordered]@{
@@ -10856,6 +12399,122 @@ $result = [ordered]@{
     edgeIndexTwo = [int]$payload.edgeIndexTwo
     offset = $offset
     axesOpposed = $axesOpposed
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function addInventorAngleConstraint(
+  input: InventorAngleConstraintInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; constraint: InventorAngleConstraintSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; constraint: InventorAngleConstraintSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$assemblyDefinition = $doc.ComponentDefinition
+$bodyIndexOne = if ($null -eq $payload.bodyIndexOne) { 1 } else { [int]$payload.bodyIndexOne }
+$bodyIndexTwo = if ($null -eq $payload.bodyIndexTwo) { 1 } else { [int]$payload.bodyIndexTwo }
+$faceOne = Get-OccurrenceFaceRequired $assemblyDefinition ([string]$payload.occurrenceOne) $bodyIndexOne ([int]$payload.faceIndexOne)
+$faceTwo = Get-OccurrenceFaceRequired $assemblyDefinition ([string]$payload.occurrenceTwo) $bodyIndexTwo ([int]$payload.faceIndexTwo)
+$angle = [string]$payload.angleExpression
+$solutionTypeLabel = if ([string]::IsNullOrWhiteSpace($payload.solutionType)) { 'directed' } else { [string]$payload.solutionType }
+
+switch ($solutionTypeLabel) {
+  'directed' {
+    $solutionType = [Inventor.AngleConstraintSolutionTypeEnum]::kDirectedSolution
+  }
+  'undirected' {
+    $solutionType = [Inventor.AngleConstraintSolutionTypeEnum]::kUndirectedSolution
+  }
+  default {
+    throw "Solution type no soportado: $solutionTypeLabel"
+  }
+}
+
+$constraint = $assemblyDefinition.Constraints.AddAngleConstraint($faceOne, $faceTwo, $angle, $solutionType)
+$resolvedSolutionType = Convert-AngleConstraintSolutionTypeLabel $constraint.SolutionType
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  constraint = [ordered]@{
+    name = [string]$constraint.Name
+    constraintType = 'angle'
+    occurrenceOne = [string]$payload.occurrenceOne
+    bodyIndexOne = $bodyIndexOne
+    faceIndexOne = [int]$payload.faceIndexOne
+    occurrenceTwo = [string]$payload.occurrenceTwo
+    bodyIndexTwo = $bodyIndexTwo
+    faceIndexTwo = [int]$payload.faceIndexTwo
+    angle = [string]$constraint.Angle.Expression
+    solutionType = if ([string]::IsNullOrWhiteSpace($resolvedSolutionType)) { $solutionTypeLabel } else { $resolvedSolutionType }
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function addInventorTangentConstraint(
+  input: InventorTangentConstraintInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; constraint: InventorTangentConstraintSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; constraint: InventorTangentConstraintSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$assemblyDefinition = $doc.ComponentDefinition
+$entityOneType = if ([string]::IsNullOrWhiteSpace($payload.entityOneType)) { 'face' } else { [string]$payload.entityOneType }
+$bodyIndexOne = if ($null -eq $payload.bodyIndexOne) { 1 } else { [int]$payload.bodyIndexOne }
+$bodyIndexTwo = if ($null -eq $payload.bodyIndexTwo) { 1 } else { [int]$payload.bodyIndexTwo }
+
+switch ($entityOneType) {
+  'face' {
+    $entityOne = Get-OccurrenceFaceRequired $assemblyDefinition ([string]$payload.occurrenceOne) $bodyIndexOne ([int]$payload.entityOneIndex)
+  }
+  'edge' {
+    $entityOne = Get-OccurrenceEdgeRequired $assemblyDefinition ([string]$payload.occurrenceOne) $bodyIndexOne ([int]$payload.entityOneIndex)
+  }
+  default {
+    throw "EntityOne type no soportado: $entityOneType"
+  }
+}
+
+$edgeTwo = Get-OccurrenceEdgeRequired $assemblyDefinition ([string]$payload.occurrenceTwo) $bodyIndexTwo ([int]$payload.edgeIndexTwo)
+$edgeTwoType = [System.Enum]::GetName([Inventor.CurveTypeEnum], [int]$edgeTwo.GeometryType)
+
+if ($edgeTwoType -ne 'kCircleCurve' -and $edgeTwoType -ne 'kCircularArcCurve') {
+  throw "El edge index $([int]$payload.edgeIndexTwo) de '$([string]$payload.occurrenceTwo)' no es circular."
+}
+
+$insideTangency = if ($null -eq $payload.insideTangency) { $false } else { [bool]$payload.insideTangency }
+$offset = if ([string]::IsNullOrWhiteSpace($payload.offsetExpression)) { '0 mm' } else { [string]$payload.offsetExpression }
+$constraint = $assemblyDefinition.Constraints.AddTangentConstraint($entityOne, $edgeTwo, $insideTangency, $offset)
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  constraint = [ordered]@{
+    name = [string]$constraint.Name
+    constraintType = 'tangent'
+    entityOneType = $entityOneType
+    occurrenceOne = [string]$payload.occurrenceOne
+    bodyIndexOne = $bodyIndexOne
+    entityOneIndex = [int]$payload.entityOneIndex
+    occurrenceTwo = [string]$payload.occurrenceTwo
+    bodyIndexTwo = $bodyIndexTwo
+    edgeIndexTwo = [int]$payload.edgeIndexTwo
+    insideTangency = [bool]$constraint.InsideTangency
+    offset = [string]$constraint.Offset.Expression
   }
 }
 

@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { getDefaultMultimodalModel, getMultimodalProvider } from "./openai.js";
-import { addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorLoft, createInventorPlanarSketch, createInventorProjectedView, createInventorRib, createInventorShell, createInventorSweep, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventorActiveDocument, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorDocuments, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, setInventorPartFeatureSuppressed, splitInventorBody, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
+import { addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventorActiveDocument, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorDocuments, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
 const defaultMultimodalProvider = getMultimodalProvider();
 const defaultMultimodalModel = getDefaultMultimodalModel(defaultMultimodalProvider);
 const vector3Schema = z.tuple([z.number(), z.number(), z.number()]);
@@ -308,6 +308,67 @@ const inventorAssemblyJointInfoSchema = z.object({
     healthStatusCode: z.number(),
     healthStatusName: z.string().nullable(),
 });
+const inventorDrivenRelationshipSchema = z.object({
+    relationshipType: z.enum(["constraint", "joint"]),
+    name: z.string(),
+    kind: z.string().nullable(),
+    occurrenceOne: z.string().nullable(),
+    occurrenceTwo: z.string().nullable(),
+    suppressed: z.boolean(),
+    visible: z.boolean(),
+    healthStatusCode: z.number(),
+    healthStatusName: z.string().nullable(),
+});
+const inventorJointOriginSchema = z.object({
+    occurrenceName: z.string().min(1),
+    bodyIndex: z.number().int().positive().default(1),
+    entityType: z.enum(["face", "edge"]),
+    entityIndex: z.number().int().positive(),
+    pointIntent: z.enum(["start", "mid", "end", "center", "axis_start", "axis_mid", "axis_end", "planar_face_center"]).optional(),
+    companionEdgeIndex: z.number().int().positive().optional(),
+});
+const inventorJointSummarySchema = z.object({
+    name: z.string(),
+    jointType: z.string(),
+    occurrenceOne: z.string().nullable(),
+    occurrenceTwo: z.string().nullable(),
+    visible: z.boolean(),
+    suppressed: z.boolean(),
+    locked: z.boolean(),
+    healthStatusCode: z.number(),
+    healthStatusName: z.string().nullable(),
+    flipOriginDirection: z.boolean(),
+    flipAlignmentDirection: z.boolean(),
+    gap: z.string().nullable(),
+    linearPosition: z.string().nullable(),
+    angularPosition: z.string().nullable(),
+    hasLinearPositionStartLimit: z.boolean(),
+    linearPositionStartLimit: z.string().nullable(),
+    hasLinearPositionEndLimit: z.boolean(),
+    linearPositionEndLimit: z.string().nullable(),
+    hasAngularPositionLimits: z.boolean(),
+    angularPositionStartLimit: z.string().nullable(),
+    angularPositionEndLimit: z.string().nullable(),
+});
+const inventorDriveSettingsSchema = z.object({
+    isInitialized: z.boolean(),
+    driveType: z.string().nullable(),
+    startValue: z.string().nullable(),
+    endValue: z.string().nullable(),
+    incrementType: z.string().nullable(),
+    increment: z.string().nullable(),
+    collisionDetection: z.boolean(),
+    driveAdaptivity: z.boolean(),
+    pauseDelay: z.number(),
+    repetitionCount: z.number(),
+    repetitionStartEndStart: z.boolean(),
+});
+const inventorConstraintLimitsSchema = z.object({
+    minimumEnabled: z.boolean(),
+    minimumExpression: z.string().nullable(),
+    maximumEnabled: z.boolean(),
+    maximumExpression: z.string().nullable(),
+});
 const inventorInterferenceSchema = z.object({
     occurrenceOne: z.string(),
     occurrenceTwo: z.string(),
@@ -366,6 +427,14 @@ const inventorMinimumDistanceSchema = z.object({
     distanceCm: z.number().nullable(),
     status: z.enum(["ok", "coincident_or_touching", "error"]),
     error: z.string().nullable(),
+});
+const inventorMotionSweepStepSchema = z.object({
+    stepIndex: z.number(),
+    currentValue: z.string().nullable(),
+    interferenceCount: z.number(),
+    minimumDistanceCm: z.number().nullable(),
+    minimumDistancePair: z.tuple([z.string(), z.string()]).nullable(),
+    nearMisses: z.array(inventorMinimumDistanceSchema),
 });
 const inventorPartBodyDistanceSchema = z.object({
     bodyOneIndex: z.number(),
@@ -503,6 +572,7 @@ const inventorSurfaceBodySchema = z.object({
 const inventorOccurrenceFaceSchema = z.object({
     index: z.number(),
     surfaceType: z.number(),
+    surfaceTypeName: z.string().nullable(),
     area: z.number(),
     normal: vector3Schema.nullable(),
 });
@@ -3650,6 +3720,209 @@ server.registerTool("inventor_list_assembly_relationships", {
         structuredContent: result,
     };
 });
+server.registerTool("inventor_add_joint", {
+    title: "Inventor Add Joint",
+    description: "Crea un joint basico de ensamblaje entre dos origenes geometricos de ocurrencias.",
+    inputSchema: {
+        jointType: z.enum(["rigid", "revolute", "slider", "cylindrical", "planar", "ball"]),
+        originOne: inventorJointOriginSchema,
+        originTwo: inventorJointOriginSchema,
+        flipOriginDirection: z.boolean().optional(),
+        flipAlignmentDirection: z.boolean().optional(),
+        visible: z.boolean().optional(),
+        jointName: z.string().optional(),
+        gapExpression: z.string().optional(),
+        linearPositionExpression: z.string().optional(),
+        angularPositionExpression: z.string().optional(),
+        linearPositionStartLimitExpression: z.string().optional(),
+        linearPositionEndLimitExpression: z.string().optional(),
+        angularPositionStartLimitExpression: z.string().optional(),
+        angularPositionEndLimitExpression: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        joint: inventorJointSummarySchema,
+    },
+}, async (input) => {
+    const { result } = await addInventorJoint(input);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Joint creado: ${result.joint.name} (${result.joint.jointType})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_edit_joint", {
+    title: "Inventor Edit Joint",
+    description: "Edita un joint existente del ensamblaje activo por nombre.",
+    inputSchema: {
+        jointName: z.string().min(1),
+        newName: z.string().optional(),
+        visible: z.boolean().optional(),
+        suppressed: z.boolean().optional(),
+        locked: z.boolean().optional(),
+        flipOriginDirection: z.boolean().optional(),
+        flipAlignmentDirection: z.boolean().optional(),
+        gapExpression: z.string().optional(),
+        linearPositionExpression: z.string().optional(),
+        angularPositionExpression: z.string().optional(),
+        hasLinearPositionStartLimit: z.boolean().optional(),
+        linearPositionStartLimitExpression: z.string().optional(),
+        hasLinearPositionEndLimit: z.boolean().optional(),
+        linearPositionEndLimitExpression: z.string().optional(),
+        hasAngularPositionLimits: z.boolean().optional(),
+        angularPositionStartLimitExpression: z.string().optional(),
+        angularPositionEndLimitExpression: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        joint: inventorJointSummarySchema,
+    },
+}, async (input) => {
+    const { result } = await editInventorJoint(input);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Joint editado: ${result.joint.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_drive_relationship", {
+    title: "Inventor Drive Relationship",
+    description: "Configura y conduce un constraint o joint del ensamblaje activo por nombre para probar recorrido, pasos o animacion simple.",
+    inputSchema: {
+        relationshipType: z.enum(["constraint", "joint"]).default("constraint"),
+        relationshipName: z.string().min(1),
+        action: z.enum(["configure_only", "go_to_start", "go_to_end", "step_forward", "step_reverse", "play_forward", "play_reverse"]).default("configure_only"),
+        driveType: z.enum(["angle", "angular_position", "linear_position", "offset"]).optional(),
+        startValue: z.string().optional(),
+        endValue: z.string().optional(),
+        incrementType: z.enum(["amount_of_value", "number_of_steps"]).optional(),
+        increment: z.string().optional(),
+        collisionDetection: z.boolean().optional(),
+        driveAdaptivity: z.boolean().optional(),
+        pauseDelay: z.number().min(0).optional(),
+        repetitionCount: z.number().int().positive().optional(),
+        repetitionStartEndStart: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        relationship: inventorDrivenRelationshipSchema,
+        driveSettings: inventorDriveSettingsSchema,
+        actionPerformed: z.enum(["configure_only", "go_to_start", "go_to_end", "step_forward", "step_reverse", "play_forward", "play_reverse"]),
+    },
+}, async ({ relationshipType = "constraint", relationshipName, action = "configure_only", driveType, startValue, endValue, incrementType, increment, collisionDetection, driveAdaptivity, pauseDelay, repetitionCount, repetitionStartEndStart, }) => {
+    const { result } = await driveInventorRelationship({
+        relationshipType,
+        relationshipName,
+        action,
+        driveType,
+        startValue,
+        endValue,
+        incrementType,
+        increment,
+        collisionDetection,
+        driveAdaptivity,
+        pauseDelay,
+        repetitionCount,
+        repetitionStartEndStart,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.relationship.relationshipType} ${result.relationship.name}: accion ${result.actionPerformed}.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_sweep_relationship_motion", {
+    title: "Inventor Sweep Relationship Motion",
+    description: "Recorre un constraint o joint entre dos valores y mide interferencias y clearances por paso.",
+    inputSchema: {
+        relationshipType: z.enum(["constraint", "joint"]).default("constraint"),
+        relationshipName: z.string().min(1),
+        startValue: z.string().min(1),
+        endValue: z.string().min(1),
+        stepCount: z.number().int().min(2),
+        driveType: z.enum(["angle", "angular_position", "linear_position", "offset"]).optional(),
+        analyzedOccurrenceNames: z.array(z.string().min(1)).min(2).optional(),
+        clearanceThresholdCm: z.number().nonnegative().optional(),
+        restoreToStart: z.boolean().default(true),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        relationship: inventorDrivenRelationshipSchema,
+        analyzedOccurrenceNames: z.array(z.string()),
+        stepCount: z.number(),
+        clearanceThresholdCm: z.number().nullable(),
+        steps: z.array(inventorMotionSweepStepSchema),
+        maxInterferenceCount: z.number(),
+        minimumDistanceCm: z.number().nullable(),
+        restoredToStart: z.boolean(),
+    },
+}, async ({ relationshipType = "constraint", relationshipName, startValue, endValue, stepCount, driveType, analyzedOccurrenceNames, clearanceThresholdCm, restoreToStart = true, }) => {
+    const { result } = await sweepInventorRelationshipMotion({
+        relationshipType,
+        relationshipName,
+        startValue,
+        endValue,
+        stepCount,
+        driveType,
+        analyzedOccurrenceNames,
+        clearanceThresholdCm,
+        restoreToStart,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.relationship.relationshipType} ${result.relationship.name}: sweep de ${result.stepCount} pasos completado.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_configure_constraint_limits", {
+    title: "Inventor Configure Constraint Limits",
+    description: "Configura limites minimo y maximo de un constraint del ensamblaje activo para definir el recorrido permitido.",
+    inputSchema: {
+        constraintName: z.string().min(1),
+        minimumEnabled: z.boolean().optional(),
+        minimumExpression: z.string().optional(),
+        maximumEnabled: z.boolean().optional(),
+        maximumExpression: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        constraint: inventorAssemblyConstraintInfoSchema,
+        limits: inventorConstraintLimitsSchema,
+    },
+}, async ({ constraintName, minimumEnabled, minimumExpression, maximumEnabled, maximumExpression }) => {
+    const { result } = await configureInventorConstraintLimits({
+        constraintName,
+        minimumEnabled,
+        minimumExpression,
+        maximumEnabled,
+        maximumExpression,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Constraint ${result.constraint.name}: limites actualizados.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
 server.registerTool("inventor_analyze_interference", {
     title: "Inventor Analyze Interference",
     description: "Analiza interferencias entre ocurrencias del ensamblaje activo y reporta colisiones reales 3D.",
@@ -4260,6 +4533,207 @@ server.registerTool("inventor_edit_face_draft_feature", {
         structuredContent: result,
     };
 });
+server.registerTool("inventor_create_thicken", {
+    title: "Inventor Create Thicken",
+    description: "Genera una thicken feature a partir de faces existentes de la pieza activa.",
+    inputSchema: {
+        bodyIndex: z.number().int().positive().default(1),
+        faceIndices: z.array(z.number().int().positive()).min(1),
+        distanceExpression: z.string().min(1).describe("Ejemplo: 2 mm"),
+        direction: z.enum(["positive", "negative", "symmetric"]).default("positive"),
+        operation: z.enum(["join", "cut", "intersect", "new_body"]).default("new_body"),
+        automaticFaceChain: z.boolean().default(true),
+        createVerticalSurfaces: z.boolean().default(true),
+        automaticBlending: z.boolean().default(true),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            faceCount: z.number(),
+            distance: z.string(),
+            direction: z.string(),
+            operation: z.string().nullable(),
+            bodyCount: z.number(),
+        }),
+    },
+}, async ({ bodyIndex = 1, faceIndices, distanceExpression, direction = "positive", operation = "new_body", automaticFaceChain = true, createVerticalSurfaces = true, automaticBlending = true, featureName, }) => {
+    const { result } = await createInventorThicken({
+        bodyIndex,
+        faceIndices,
+        distanceExpression,
+        direction,
+        operation,
+        automaticFaceChain,
+        createVerticalSurfaces,
+        automaticBlending,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Thicken creada: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_knit", {
+    title: "Inventor Create Knit",
+    description: "Une surface bodies existentes con knit para cerrar o consolidar geometria de superficies.",
+    inputSchema: {
+        bodyIndices: z.array(z.number().int().positive()).min(1),
+        maximumTolerance: z.number().positive().optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        maintainAsSurface: z.boolean().default(false),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            surfaceCount: z.number(),
+            maximumToleranceCm: z.number(),
+            maintainAsSurface: z.boolean(),
+            bodyCount: z.number(),
+        }),
+    },
+}, async ({ bodyIndices, maximumTolerance, units = "mm", maintainAsSurface = false, featureName }) => {
+    const { result } = await createInventorKnit({
+        bodyIndices,
+        maximumTolerance,
+        units,
+        maintainAsSurface,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Knit creada: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_move_face", {
+    title: "Inventor Move Face",
+    description: "Aplica direct edit moviendo faces existentes de la pieza activa.",
+    inputSchema: {
+        bodyIndex: z.number().int().positive().default(1),
+        faceIndices: z.array(z.number().int().positive()).min(1),
+        distanceExpression: z.string().min(1).describe("Ejemplo: 1 mm"),
+        directionMode: z.enum(["face_normal", "work_axis"]).default("face_normal"),
+        direction: z.string().optional(),
+        directionReversed: z.boolean().default(false),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            faceCount: z.number(),
+            distance: z.string(),
+            directionMode: z.enum(["face_normal", "work_axis"]),
+            directionReversed: z.boolean(),
+            bodyCount: z.number(),
+        }),
+    },
+}, async ({ bodyIndex = 1, faceIndices, distanceExpression, directionMode = "face_normal", direction, directionReversed = false, featureName, }) => {
+    const { result } = await createInventorMoveFace({
+        bodyIndex,
+        faceIndices,
+        distanceExpression,
+        directionMode,
+        direction,
+        directionReversed,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Move face creado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_delete_face", {
+    title: "Inventor Delete Face",
+    description: "Aplica direct edit eliminando faces existentes y opcionalmente curando la geometria restante.",
+    inputSchema: {
+        bodyIndex: z.number().int().positive().default(1),
+        faceIndices: z.array(z.number().int().positive()).min(1),
+        heal: z.boolean().default(true),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            faceCount: z.number(),
+            heal: z.boolean(),
+            bodyCount: z.number(),
+        }),
+    },
+}, async ({ bodyIndex = 1, faceIndices, heal = true, featureName }) => {
+    const { result } = await createInventorDeleteFace({
+        bodyIndex,
+        faceIndices,
+        heal,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Delete face creada: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_replace_face", {
+    title: "Inventor Replace Face",
+    description: "Reemplaza faces existentes por otras faces del documento activo para corregir continuidad o topologia local.",
+    inputSchema: {
+        existingBodyIndex: z.number().int().positive().default(1),
+        existingFaceIndices: z.array(z.number().int().positive()).min(1),
+        replacementFaces: z.array(z.object({
+            bodyIndex: z.number().int().positive().optional(),
+            faceIndex: z.number().int().positive(),
+        })).min(1),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: z.object({
+            name: z.string(),
+            existingFaceCount: z.number(),
+            replacementFaceCount: z.number(),
+            bodyCount: z.number(),
+        }),
+    },
+}, async ({ existingBodyIndex = 1, existingFaceIndices, replacementFaces, featureName }) => {
+    const { result } = await createInventorReplaceFace({
+        existingBodyIndex,
+        existingFaceIndices,
+        replacementFaces,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Replace face creada: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
 server.registerTool("inventor_add_edge_fillet", {
     title: "Inventor Add Edge Fillet",
     description: "Aplica un fillet a edges especificados por indice sobre el body de la pieza activa.",
@@ -4850,6 +5324,107 @@ server.registerTool("inventor_add_insert_constraint", {
         structuredContent: result,
     };
 });
+server.registerTool("inventor_add_angle_constraint", {
+    title: "Inventor Add Angle Constraint",
+    description: "Crea un angle constraint entre dos faces de ocurrencias dentro del ensamblaje activo.",
+    inputSchema: {
+        occurrenceOne: z.string().min(1),
+        bodyIndexOne: z.number().int().positive().default(1),
+        faceIndexOne: z.number().int().positive(),
+        occurrenceTwo: z.string().min(1),
+        bodyIndexTwo: z.number().int().positive().default(1),
+        faceIndexTwo: z.number().int().positive(),
+        angleExpression: z.string().min(1).describe("Ejemplo: 45 deg"),
+        solutionType: z.enum(["directed", "undirected"]).default("directed"),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        constraint: z.object({
+            name: z.string(),
+            constraintType: z.literal("angle"),
+            occurrenceOne: z.string(),
+            bodyIndexOne: z.number(),
+            faceIndexOne: z.number(),
+            occurrenceTwo: z.string(),
+            bodyIndexTwo: z.number(),
+            faceIndexTwo: z.number(),
+            angle: z.string(),
+            solutionType: z.string(),
+        }),
+    },
+}, async ({ occurrenceOne, bodyIndexOne = 1, faceIndexOne, occurrenceTwo, bodyIndexTwo = 1, faceIndexTwo, angleExpression, solutionType = "directed", }) => {
+    const { result } = await addInventorAngleConstraint({
+        occurrenceOne,
+        bodyIndexOne,
+        faceIndexOne,
+        occurrenceTwo,
+        bodyIndexTwo,
+        faceIndexTwo,
+        angleExpression,
+        solutionType,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Constraint angle creada: ${result.constraint.name} (${result.constraint.angle})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_tangent_constraint", {
+    title: "Inventor Add Tangent Constraint",
+    description: "Crea un tangent constraint entre una face o edge y un edge circular de ocurrencias dentro del ensamblaje activo.",
+    inputSchema: {
+        entityOneType: z.enum(["face", "edge"]).default("face"),
+        occurrenceOne: z.string().min(1),
+        bodyIndexOne: z.number().int().positive().default(1),
+        entityOneIndex: z.number().int().positive(),
+        occurrenceTwo: z.string().min(1),
+        bodyIndexTwo: z.number().int().positive().default(1),
+        edgeIndexTwo: z.number().int().positive(),
+        insideTangency: z.boolean().default(false),
+        offsetExpression: z.string().default("0 mm"),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        constraint: z.object({
+            name: z.string(),
+            constraintType: z.literal("tangent"),
+            entityOneType: z.enum(["face", "edge"]),
+            occurrenceOne: z.string(),
+            bodyIndexOne: z.number(),
+            entityOneIndex: z.number(),
+            occurrenceTwo: z.string(),
+            bodyIndexTwo: z.number(),
+            edgeIndexTwo: z.number(),
+            insideTangency: z.boolean(),
+            offset: z.string(),
+        }),
+    },
+}, async ({ entityOneType = "face", occurrenceOne, bodyIndexOne = 1, entityOneIndex, occurrenceTwo, bodyIndexTwo = 1, edgeIndexTwo, insideTangency = false, offsetExpression = "0 mm", }) => {
+    const { result } = await addInventorTangentConstraint({
+        entityOneType,
+        occurrenceOne,
+        bodyIndexOne,
+        entityOneIndex,
+        occurrenceTwo,
+        bodyIndexTwo,
+        edgeIndexTwo,
+        insideTangency,
+        offsetExpression,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Constraint tangent creada: ${result.constraint.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
 server.registerTool("inventor_create_projected_view", {
     title: "Inventor Create Projected View",
     description: "Crea una projected view a partir de una drawing view existente en la hoja activa.",
@@ -4933,6 +5508,11 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                             "Si ya existe una solevacion, prefiere inventor_edit_loft_feature antes de recrearla.",
                             "Si necesitas nervios estructurales sobre el cuerpo actual, considera inventor_create_rib solo cuando el sketch ya este bien validado; Inventor 2026.2 sigue siendo sensible a esa operacion por COM.",
                             "Si un shell ya existe, usa inventor_edit_shell_feature antes de rehacer el vaciado.",
+                            "Si necesitas convertir caras existentes en volumen util, considera inventor_create_thicken antes de reconstruir toda la pieza con nuevos sketches.",
+                            "Si necesitas cerrar o consolidar superficies existentes, considera inventor_create_knit antes de rehacer la topologia desde cero.",
+                            "Si necesitas una correccion local rapida sobre caras existentes, considera inventor_move_face antes de rehacer el arbol de features.",
+                            "Si una correccion local se resuelve eliminando caras defectuosas y curando el resto, considera inventor_delete_face antes de redibujar media pieza.",
+                            "Si una correccion local requiere adaptar una zona a otra superficie ya existente, considera inventor_replace_face antes de rehacer varias features aguas arriba.",
                             "Si ya existe un draft, ajusta angulo y sentido con inventor_edit_face_draft_feature antes de recrearlo.",
                             "Si ya existe un patron rectangular o circular, prefiere editarlo con las tools de pattern edit.",
                             "Si ya existe un mirror, prefiere inventor_edit_mirror_feature antes de crear otro.",
@@ -4948,6 +5528,10 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                             "Cuando uses investigacion externa para modelar, resume al usuario las fuentes usadas y distingue entre dimensiones confirmadas y estimadas.",
                             "Antes de dar por valido un ensamblaje, revisa inventor_list_assembly_relationships e inventor_analyze_interference.",
                             "Para detectar piezas flotando o subdefinidas, usa inventor_get_occurrence_dof o inventor_validate_assembly.",
+                            "Si el ensamblaje necesita movimiento nativo y no solo constraints, crea joints con inventor_add_joint y edita su comportamiento con inventor_edit_joint; hoy admite rigid, revolute, slider, cylindrical, planar y ball.",
+                            "Si el mecanismo tiene topes o carrera valida conocida, configura esos limites con inventor_configure_constraint_limits antes de drivear el recorrido.",
+                            "Si el ensamblaje tiene movimiento o topologia mecanica, usa inventor_drive_relationship sobre constraints o joints clave para revisar recorrido antes de concluir.",
+                            "Si necesitas evidencia de colisiones y clearances a lo largo del recorrido, usa inventor_sweep_relationship_motion en vez de una sola posicion.",
                             "Si necesitas revisar un ajuste puntual entre dos componentes, usa inventor_measure_min_distance.",
                             "Si necesitas inspeccion visual real del volumen o del armado, genera vistas con inventor_capture_views antes de concluir.",
                             "Si necesitas revisar huecos internos, pasadores incompletos o geometria cortada dentro de una pieza, usa inventor_capture_section_views.",
@@ -4965,6 +5549,7 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                         "inventor_get_occurrence_dof",
                         "inventor_measure_min_distance",
                         "inventor_validate_assembly",
+                        "inventor_sweep_relationship_motion",
                         "inventor_capture_views",
                         "inventor_capture_section_views",
                         "inventor_find_visible_occurrences",
@@ -5041,6 +5626,12 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                         "inventor_edit_pattern_features_rectangular",
                         "inventor_edit_pattern_features_circular",
                         "inventor_edit_mirror_feature",
+                        "inventor_edit_joint",
+                        "inventor_configure_constraint_limits",
+                        "inventor_move_face",
+                        "inventor_delete_face",
+                        "inventor_replace_face",
+                        "inventor_drive_relationship",
                         "inventor_close_document",
                         "inventor_close_mcp_temp_documents",
                     ],
@@ -5057,6 +5648,8 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                         "inventor_create_drilled_holes",
                         "inventor_create_shell",
                         "inventor_create_face_draft",
+                        "inventor_create_thicken",
+                        "inventor_create_knit",
                         "inventor_add_edge_fillet",
                         "inventor_add_edge_chamfer",
                         "inventor_pattern_features_rectangular",
@@ -5065,7 +5658,10 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                         "inventor_combine_bodies",
                         "inventor_split_body",
                         "inventor_create_coil",
+                        "inventor_add_joint",
                         "inventor_add_insert_constraint",
+                        "inventor_add_angle_constraint",
+                        "inventor_add_tangent_constraint",
                     ],
                     backlog3d: [
                         "sheet metal tools",

@@ -13,6 +13,7 @@ Inventor se expone con estas capacidades:
 - lista bodies y features del documento activo para decidir mejor las operaciones
 - permite renombrar, suprimir, borrar y editar algunas features existentes
 - crea agujeros, shell, draft, fillets, chamfers, coil, mirror y combine/split de bodies
+- crea surface/direct edit utiles como `thicken`, `knit`, `move face`, `delete face` y `replace face`
 - crea patrones rectangulares/circulares
 - inserta componentes en ensamblajes
 - lista ocurrencias con transformaciones y cajas 3D
@@ -29,6 +30,7 @@ Inventor se expone con estas capacidades:
 - captura vistas con seccion/corte para revisar volumen interno
 - revisa que piezas quedan visibles u ocultas por orientacion
 - crea constraints `mate`/`flush`
+- crea joints `rigid`, `revolute`, `slider`, `cylindrical`, `planar` y `ball`
 - crea vistas base en drawings
 - crea projected views
 - lee iProperties y propiedades personalizadas
@@ -156,28 +158,31 @@ Para iterar sin abrir otro `.ipt` cada vez:
 19. si ya existe un mirror, prefiere `inventor_edit_mirror_feature`
 20. si una feature debe quedar fuera temporalmente, prefiere `inventor_set_part_feature_suppressed`
 21. borra con `inventor_delete_part_feature` solo cuando realmente deba desaparecer del arbol
-22. si el usuario pide un objeto real, comercial, historico o de estilo reconocible sin suficientes medidas, no inventes dimensiones exactas
-23. antes de modelar un objeto ambiguo, arma una lista minima de dimensiones e interfaces criticas
-24. si faltan medidas criticas, busca fuentes confiables en este orden: fabricante o datasheet, norma tecnica, plano o manual oficial, museo o publicacion especializada, y solo despues referencias secundarias
-25. no uses fotos sueltas, renders, marketplaces o blogs como unica base para fijar dimensiones exactas
-26. separa siempre medidas confirmadas de medidas estimadas; si una medida no confirmada afecta ajuste o funcionalidad, deten el modelado o declara el riesgo
-27. `inventor_validate_part_3d` sirve como chequeo heuristico, pero no como gate final cuando el cambio era visual, de silueta o de parecido con una referencia
-28. si quieres una revision mas abierta de la pieza, usa `inventor_review_part_3d`
-29. si quieres una auditoria visual mas abierta del modelo, usa `inventor_multimodal_review_part_3d`
-30. antes de responder que una pieza .ipt quedo lista o corregida, ejecuta siempre `inventor_design_with_review` como ultima verificacion
-31. si la pieza debe parecer un objeto concreto o seguir un estilo reconocible, pasa referencias visuales a `inventor_multimodal_review_part_3d` o `inventor_design_with_review`
-32. si el modelo dice haber agregado algo pero no se ve reflejado, usa referencias + review multimodal para detectar esa brecha
-33. si `inventor_design_with_review` devuelve `needs_revision` o `blocked`, no reportes exito: corrige primero y vuelve a correrlo
-34. si necesitas mirar el interior de una pieza o detectar geometria cortada, usa `inventor_capture_section_views`
-35. en ensamblajes, revisa `inventor_list_occurrences` y `inventor_list_assembly_relationships` antes de concluir que el armado esta coherente
-36. usa `inventor_analyze_interference` antes de dar por valido un ensamblaje para detectar choques reales 3D
-37. usa `inventor_get_occurrence_dof` o `inventor_validate_assembly` para detectar piezas flotando o subdefinidas
-38. si necesitas revisar el ajuste entre dos componentes concretos, usa `inventor_measure_min_distance`
-39. si sospechas que una pieza queda escondida o internamente tapada, usa `inventor_find_visible_occurrences`
-35. si necesitas una revision visual multivista, genera imagenes con `inventor_capture_views`
-36. si un sketch auxiliar ya no se reutilizara, borralo con `inventor_delete_sketch`
-37. si creaste work planes, work axes o work points auxiliares, borralos con sus tools `delete` para no saturar el `.ipt`
-38. al terminar pruebas o exploracion sobre `.ipt` temporales del MCP, usa `inventor_close_mcp_temp_documents`
+22. si necesitas cerrar o consolidar superficies existentes, prefiere `inventor_create_knit` antes de reconstruir geometria compleja desde sketches
+23. si necesitas una correccion local rapida sobre caras existentes, prefiere `inventor_move_face` o `inventor_delete_face` antes de rehacer media pieza
+24. si necesitas adaptar una zona a otra superficie ya existente, prefiere `inventor_replace_face` antes de rehacer varias features aguas arriba
+25. si el usuario pide un objeto real, comercial, historico o de estilo reconocible sin suficientes medidas, no inventes dimensiones exactas
+26. antes de modelar un objeto ambiguo, arma una lista minima de dimensiones e interfaces criticas
+27. si faltan medidas criticas, busca fuentes confiables en este orden: fabricante o datasheet, norma tecnica, plano o manual oficial, museo o publicacion especializada, y solo despues referencias secundarias
+28. no uses fotos sueltas, renders, marketplaces o blogs como unica base para fijar dimensiones exactas
+29. separa siempre medidas confirmadas de medidas estimadas; si una medida no confirmada afecta ajuste o funcionalidad, deten el modelado o declara el riesgo
+30. `inventor_validate_part_3d` sirve como chequeo heuristico, pero no como gate final cuando el cambio era visual, de silueta o de parecido con una referencia
+31. si quieres una revision mas abierta de la pieza, usa `inventor_review_part_3d`
+32. si quieres una auditoria visual mas abierta del modelo, usa `inventor_multimodal_review_part_3d`
+33. antes de responder que una pieza .ipt quedo lista o corregida, ejecuta siempre `inventor_design_with_review` como ultima verificacion
+34. si la pieza debe parecer un objeto concreto o seguir un estilo reconocible, pasa referencias visuales a `inventor_multimodal_review_part_3d` o `inventor_design_with_review`
+35. si el modelo dice haber agregado algo pero no se ve reflejado, usa referencias + review multimodal para detectar esa brecha
+36. si `inventor_design_with_review` devuelve `needs_revision` o `blocked`, no reportes exito: corrige primero y vuelve a correrlo
+37. si necesitas mirar el interior de una pieza o detectar geometria cortada, usa `inventor_capture_section_views`
+38. en ensamblajes, revisa `inventor_list_occurrences` y `inventor_list_assembly_relationships` antes de concluir que el armado esta coherente
+39. usa `inventor_analyze_interference` antes de dar por valido un ensamblaje para detectar choques reales 3D
+40. usa `inventor_get_occurrence_dof` o `inventor_validate_assembly` para detectar piezas flotando o subdefinidas
+41. si necesitas revisar el ajuste entre dos componentes concretos, usa `inventor_measure_min_distance`
+42. si sospechas que una pieza queda escondida o internamente tapada, usa `inventor_find_visible_occurrences`
+43. si necesitas una revision visual multivista, genera imagenes con `inventor_capture_views`
+44. si un sketch auxiliar ya no se reutilizara, borralo con `inventor_delete_sketch`
+45. si creaste work planes, work axes o work points auxiliares, borralos con sus tools `delete` para no saturar el `.ipt`
+46. al terminar pruebas o exploracion sobre `.ipt` temporales del MCP, usa `inventor_close_mcp_temp_documents`
 
 ### `inventor_list_user_parameters`
 
@@ -583,6 +588,26 @@ Aplica draft a faces usando un plano fijo como referencia.
 
 Edita angulo y sentido de un draft existente.
 
+### `inventor_create_thicken`
+
+Genera una feature `thicken` a partir de faces existentes.
+
+### `inventor_create_knit`
+
+Une surface bodies existentes con `knit` para cerrar o consolidar superficies antes de convertirlas o seguir editandolas.
+
+### `inventor_move_face`
+
+Aplica `direct edit` moviendo faces existentes por distancia.
+
+### `inventor_delete_face`
+
+Aplica `direct edit` eliminando faces existentes y opcionalmente curando la geometria restante.
+
+### `inventor_replace_face`
+
+Aplica `direct edit` reemplazando faces existentes por otras faces del documento activo para corregir continuidad o topologia local.
+
 ### `inventor_add_edge_fillet`
 
 Aplica un fillet a edges seleccionados por indice.
@@ -671,7 +696,7 @@ Inserta una pieza o subensamblaje en el ensamblaje activo con traslacion precisa
 
 ### `inventor_list_occurrence_faces`
 
-Lista las faces de una ocurrencia del ensamblaje activo.
+Lista las faces de una ocurrencia del ensamblaje activo, incluyendo `surfaceTypeName`.
 
 ### `inventor_list_occurrence_edges`
 
@@ -684,6 +709,34 @@ Crea constraints `mate` o `flush` entre faces de ocurrencias.
 ### `inventor_add_insert_constraint`
 
 Crea un constraint `insert` entre dos edges circulares de ocurrencias.
+
+### `inventor_add_angle_constraint`
+
+Crea un constraint `angle` entre dos faces de ocurrencias.
+
+### `inventor_add_tangent_constraint`
+
+Crea un constraint `tangent` entre una `face` o `edge` y un `edge` circular de ocurrencias.
+
+### `inventor_add_joint`
+
+Crea un `joint` `rigid`, `revolute`, `slider`, `cylindrical`, `planar` o `ball` entre dos origenes geometricos.
+
+### `inventor_edit_joint`
+
+Edita un `joint` existente por nombre.
+
+### `inventor_drive_relationship`
+
+Configura y conduce un `constraint` o `joint` por nombre para revisar pasos, extremos o una animacion simple.
+
+### `inventor_configure_constraint_limits`
+
+Configura limites minimo y maximo de un `constraint` para fijar la carrera permitida antes de usar `drive`.
+
+### `inventor_sweep_relationship_motion`
+
+Recorre un `constraint` o `joint` entre dos valores y mide interferencias y clearances por paso.
 
 ### `inventor_capture_views`
 
@@ -758,6 +811,9 @@ Guarda el documento activo en una ruta indicada.
 - `crea dos agujeros de 12 mm en [40,40] y [160,40] sobre xy`
 - `crea un shell de 2 mm removiendo la face 1`
 - `aplica 3 deg de draft a la face 1 usando xy como plano fijo`
+- `crea una knit con los bodies 2 y 3 con maximumTolerance=0.05 mm`
+- `elimina la face 7 del body 1 con heal=true`
+- `reemplaza la face 6 del body 1 con la face 2 del body 2`
 - `aplica un fillet de 4 mm a los edges 1 y 2`
 - `aplica un chamfer de 2 mm al edge 3`
 - `crea un patron rectangular de la feature MountingHoles`
@@ -784,6 +840,16 @@ Guarda el documento activo en una ruta indicada.
 - `lista los edges de la ocurrencia shaft:1`
 - `crea un mate entre la face 1 de bench_part:1 y la face 1 de bench_part:2`
 - `crea un insert entre el edge 3 de shaft:1 y el edge 2 de wheel:1 con axesOpposed=false`
+- `crea un angle entre la face 2 de arm:1 y la face 4 de base:1 con 45 deg y solutionType=directed`
+- `crea un tangent entre la face 5 de roller_arm:1 y el edge 2 de cam:1 con insideTangency=false`
+- `crea un joint revolute entre dos origenes geometricos de arm:1 y base:1`
+- `crea un joint cylindrical entre dos origenes geometricos de shaft:1 y housing:1`
+- `edita el joint Revolute1 para bloquearlo o cambiar sus limites`
+- `configura el constraint Insert:2 con minimumEnabled=true, minimumExpression=0 mm, maximumEnabled=true y maximumExpression=18 mm`
+- `configura el constraint Mate:1 con startValue=0 mm, endValue=25 mm, incrementType=number_of_steps, increment=10 y action=play_forward`
+- `haz un sweep del joint Revolute1 desde 0 deg hasta 90 deg en 13 pasos con clearanceThresholdCm=0.05`
+- `crea una thicken sobre las faces 3 y 4 del body 1 con 2 mm`
+- `mueve la face 6 del body 1 en 1 mm usando su normal`
 - `inspecciona el documento activo y dime que contiene`
 - `lista los parametros de usuario del documento activo`
 - `guarda el documento activo como C:\\inventor\\bench.ipt`
