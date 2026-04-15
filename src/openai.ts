@@ -3,12 +3,15 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 
-export type MultimodalProvider = "openai" | "ollama";
+export type MultimodalProvider = "openai" | "ollama" | "claude";
 
 const OPENAI_BASE_URL = process.env.OPENAI_BASE_URL?.replace(/\/$/, "") ?? "https://api.openai.com/v1";
 const OPENAI_RESPONSES_URL = `${OPENAI_BASE_URL}/responses`;
 const OLLAMA_BASE_URL = process.env.OLLAMA_BASE_URL?.replace(/\/$/, "") ?? "http://127.0.0.1:11434";
 const OLLAMA_CHAT_URL = `${OLLAMA_BASE_URL}/api/chat`;
+const ANTHROPIC_BASE_URL = process.env.ANTHROPIC_BASE_URL?.replace(/\/$/, "") ?? "https://api.anthropic.com/v1";
+const ANTHROPIC_MESSAGES_URL = `${ANTHROPIC_BASE_URL}/messages`;
+const ANTHROPIC_API_VERSION = "2023-06-01";
 const POWERSHELL = "powershell.exe";
 
 export type OpenAiImageDetail = "auto" | "low" | "high";
@@ -86,6 +89,42 @@ type OllamaChatApiResponse = {
   error?: string;
 };
 
+type AnthropicContentBlock =
+  | { type: "text"; text: string }
+  | { type: "tool_use"; id: string; name: string; input: unknown };
+
+type AnthropicMessagesApiResponse = {
+  id?: string;
+  type?: string;
+  role?: string;
+  model?: string;
+  content?: AnthropicContentBlock[];
+  stop_reason?: string;
+  usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+  };
+  error?: {
+    type?: string;
+    message?: string;
+  };
+};
+
+type AnthropicImageSourceBase64 = {
+  type: "base64";
+  media_type: string;
+  data: string;
+};
+
+type AnthropicContentPart =
+  | { type: "text"; text: string }
+  | { type: "image"; source: AnthropicImageSourceBase64 };
+
+type AnthropicMessage = {
+  role: string;
+  content: string | AnthropicContentPart[];
+};
+
 type GenericInputTextPart = {
   type?: string;
   text?: string;
@@ -103,7 +142,7 @@ type GenericInputMessage = {
 
 export function getMultimodalProvider(): MultimodalProvider {
   const configuredProvider = process.env.MULTIMODAL_PROVIDER?.trim().toLowerCase();
-  if (configuredProvider === "openai" || configuredProvider === "ollama") {
+  if (configuredProvider === "openai" || configuredProvider === "ollama" || configuredProvider === "claude") {
     return configuredProvider;
   }
 
@@ -120,12 +159,20 @@ export function getDefaultMultimodalModel(provider = getMultimodalProvider()): s
     return process.env.OLLAMA_MODEL?.trim() || "qwen3-vl:30b";
   }
 
+  if (provider === "claude") {
+    return process.env.ANTHROPIC_MODEL?.trim() || "claude-sonnet-4-6";
+  }
+
   return process.env.OPENAI_MODEL?.trim() || "gpt-4.1";
 }
 
 export function isMultimodalProviderConfigured(provider = getMultimodalProvider()): boolean {
   if (provider === "ollama") {
     return true;
+  }
+
+  if (provider === "claude") {
+    return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
   }
 
   return Boolean(process.env.OPENAI_API_KEY?.trim());
@@ -226,6 +273,46 @@ function normalizeInputMessages(input: unknown): OllamaChatMessage[] {
       content: textParts.join("\n\n").trim(),
       ...(images.length > 0 ? { images } : {}),
     };
+  });
+}
+
+function normalizeInputMessagesForAnthropic(input: unknown): AnthropicMessage[] {
+  if (!Array.isArray(input)) {
+    throw new Error("La entrada multimodal debe ser un arreglo de mensajes.");
+  }
+
+  return input.map((message) => {
+    const typedMessage = message as GenericInputMessage;
+    const role = typeof typedMessage.role === "string" ? typedMessage.role : "user";
+
+    if (typeof typedMessage.content === "string") {
+      return { role, content: typedMessage.content };
+    }
+
+    const contentParts = Array.isArray(typedMessage.content) ? typedMessage.content : [];
+    const parts: AnthropicContentPart[] = [];
+
+    for (const part of contentParts) {
+      if (part && part.type === "input_text" && typeof (part as GenericInputTextPart).text === "string") {
+        parts.push({ type: "text", text: (part as GenericInputTextPart).text ?? "" });
+      } else if (part && part.type === "input_image" && typeof (part as GenericInputImagePart).image_url === "string") {
+        const dataUrl = (part as GenericInputImagePart).image_url ?? "";
+        const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/i);
+        if (!match) {
+          throw new Error("Formato de imagen no valido para Anthropic: se esperaba data URL base64.");
+        }
+        parts.push({
+          type: "image",
+          source: {
+            type: "base64",
+            media_type: match[1],
+            data: match[2],
+          },
+        });
+      }
+    }
+
+    return { role, content: parts };
   });
 }
 
@@ -498,6 +585,109 @@ export async function createStructuredOpenAiResponse<T>(
         throw new Error("Timeout llamando a Ollama para la revision multimodal.");
       }
 
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  if (provider === "claude") {
+    const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+    if (!apiKey) {
+      throw new Error("Falta ANTHROPIC_API_KEY para usar la revision multimodal con Claude.");
+    }
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 120000);
+
+    try {
+      const anthropicMessages = normalizeInputMessagesForAnthropic(options.input);
+      const response = await fetch(ANTHROPIC_MESSAGES_URL, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-api-key": apiKey,
+          "anthropic-version": ANTHROPIC_API_VERSION,
+        },
+        body: JSON.stringify({
+          model: options.model || getDefaultMultimodalModel("claude"),
+          max_tokens: options.maxOutputTokens ?? 4096,
+          ...(options.instructions ? { system: options.instructions } : {}),
+          messages: anthropicMessages,
+          tools: [
+            {
+              name: "respond_with_json",
+              description: "Responde con datos estructurados JSON segun el schema indicado.",
+              input_schema: {
+                type: "object",
+                ...options.schema,
+              },
+            },
+          ],
+          tool_choice: { type: "any" },
+        }),
+        signal: controller.signal,
+      });
+
+      const payload = (await response.json()) as AnthropicMessagesApiResponse;
+
+      if (!response.ok) {
+        throw new Error(payload.error?.message ?? `Claude devolvio HTTP ${response.status}.`);
+      }
+
+      if (payload.error?.message) {
+        throw new Error(payload.error.message);
+      }
+
+      const toolUseBlock = payload.content?.find(
+        (block): block is Extract<AnthropicContentBlock, { type: "tool_use" }> => block.type === "tool_use",
+      );
+
+      if (!toolUseBlock) {
+        const textBlock = payload.content?.find(
+          (block): block is Extract<AnthropicContentBlock, { type: "text" }> => block.type === "text",
+        );
+        if (!textBlock?.text) {
+          throw new Error("Claude no devolvio datos estructurados para la revision multimodal.");
+        }
+        const outputText = textBlock.text.trim();
+        return {
+          responseId: payload.id ?? null,
+          model: payload.model ?? options.model,
+          outputText,
+          parsed: JSON.parse(outputText) as T,
+          usage:
+            typeof payload.usage?.input_tokens === "number" && typeof payload.usage?.output_tokens === "number"
+              ? {
+                inputTokens: payload.usage.input_tokens,
+                outputTokens: payload.usage.output_tokens,
+                totalTokens: payload.usage.input_tokens + payload.usage.output_tokens,
+              }
+              : null,
+          raw: payload,
+        };
+      }
+
+      const outputText = JSON.stringify(toolUseBlock.input);
+      return {
+        responseId: payload.id ?? null,
+        model: payload.model ?? options.model,
+        outputText,
+        parsed: toolUseBlock.input as T,
+        usage:
+          typeof payload.usage?.input_tokens === "number" && typeof payload.usage?.output_tokens === "number"
+            ? {
+              inputTokens: payload.usage.input_tokens,
+              outputTokens: payload.usage.output_tokens,
+              totalTokens: payload.usage.input_tokens + payload.usage.output_tokens,
+            }
+            : null,
+        raw: payload,
+      };
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") {
+        throw new Error("Timeout llamando a Claude para la revision multimodal.");
+      }
       throw error;
     } finally {
       clearTimeout(timeout);

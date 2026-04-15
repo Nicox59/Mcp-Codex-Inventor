@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { getDefaultMultimodalModel, getMultimodalProvider } from "./openai.js";
-import { addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventorActiveDocument, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorDocuments, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
+import { addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPlanePlanePoint, createInventorWorkPlaneThreePoints, createInventorWorkPlaneTwoPlanes, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventorActiveDocument, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorDocuments, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
 const defaultMultimodalProvider = getMultimodalProvider();
 const defaultMultimodalModel = getDefaultMultimodalModel(defaultMultimodalProvider);
 const vector3Schema = z.tuple([z.number(), z.number(), z.number()]);
@@ -579,8 +579,10 @@ const inventorOccurrenceFaceSchema = z.object({
 const inventorFaceSchema = inventorOccurrenceFaceSchema;
 const inventorWorkPlaneSchema = z.object({
     name: z.string(),
-    basePlaneName: z.string(),
-    offset: z.string(),
+    creationMethod: z.string(),
+    referenceNames: z.array(z.string()),
+    basePlaneName: z.string().nullable(),
+    offset: z.string().nullable(),
 });
 const inventorWorkPointSchema = z.object({
     name: z.string(),
@@ -3175,6 +3177,110 @@ server.registerTool("inventor_create_work_plane_offset", {
         structuredContent: result,
     };
 });
+server.registerTool("inventor_create_work_plane_three_points", {
+    title: "Inventor Create Work Plane Three Points",
+    description: "Crea un work plane a partir de tres puntos 3D en la pieza activa.",
+    inputSchema: {
+        pointOne: vector3Schema,
+        pointTwo: vector3Schema,
+        pointThree: vector3Schema,
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        construction: z.boolean().default(false),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        workPlane: inventorWorkPlaneSchema,
+    },
+}, async ({ pointOne, pointTwo, pointThree, units = "mm", construction = false, featureName }) => {
+    const { result } = await createInventorWorkPlaneThreePoints({
+        pointOne,
+        pointTwo,
+        pointThree,
+        units,
+        construction,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Work plane creado: ${result.workPlane.name} (${result.workPlane.creationMethod})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_work_plane_two_planes", {
+    title: "Inventor Create Work Plane Two Planes",
+    description: "Crea un work plane a partir de dos planos o work planes existentes.",
+    inputSchema: {
+        planeOne: z.enum(["xy", "xz", "yz"]).optional(),
+        workPlaneOneName: z.string().optional(),
+        planeTwo: z.enum(["xy", "xz", "yz"]).optional(),
+        workPlaneTwoName: z.string().optional(),
+        construction: z.boolean().default(false),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        workPlane: inventorWorkPlaneSchema,
+    },
+}, async ({ planeOne, workPlaneOneName, planeTwo, workPlaneTwoName, construction = false, featureName }) => {
+    const { result } = await createInventorWorkPlaneTwoPlanes({
+        planeOne,
+        workPlaneOneName,
+        planeTwo,
+        workPlaneTwoName,
+        construction,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Work plane creado: ${result.workPlane.name} (${result.workPlane.creationMethod})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_work_plane_plane_point", {
+    title: "Inventor Create Work Plane Plane Point",
+    description: "Crea un work plane paralelo a un plano existente y pasado por un punto o work point.",
+    inputSchema: {
+        plane: z.enum(["xy", "xz", "yz"]).default("xy"),
+        workPlaneName: z.string().optional(),
+        point: vector3Schema.optional(),
+        workPointName: z.string().optional(),
+        units: z.enum(["mm", "cm", "m", "in", "ft"]).default("mm"),
+        construction: z.boolean().default(false),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        workPlane: inventorWorkPlaneSchema,
+    },
+}, async ({ plane = "xy", workPlaneName, point, workPointName, units = "mm", construction = false, featureName }) => {
+    const { result } = await createInventorWorkPlanePlanePoint({
+        plane,
+        workPlaneName,
+        point,
+        workPointName,
+        units,
+        construction,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Work plane creado: ${result.workPlane.name} (${result.workPlane.creationMethod})`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
 server.registerTool("inventor_delete_work_plane", {
     title: "Inventor Delete Work Plane",
     description: "Borra un work plane creado por el usuario. No permite borrar los planos base XY/XZ/YZ.",
@@ -5486,22 +5592,39 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                             "Si el usuario pide un objeto real, comercial, historico o de estilo reconocible sin suficientes medidas, no inventes dimensiones exactas.",
                             "Antes de modelar un objeto ambiguo, arma una lista minima de dimensiones e interfaces criticas.",
                             "Si faltan medidas criticas, busca fuentes confiables en este orden: fabricante o datasheet, norma tecnica, plano o manual oficial, museo o publicacion especializada, y solo despues referencias secundarias.",
-                            "No uses fotos sueltas, renders, marketplaces o blogs como unica base para fijar dimensiones exactas.",
+                            "Si el usuario ya proporciona un archivo local STEP, IGES o SAT, intenta abrirlo con inventor_open_document antes de reconstruir la geometria desde cero, siempre que Inventor pueda traducirlo.",
+                            "No uses fotos sueltas, renders, marketplaces, blogs ni videos de YouTube u otras plataformas como unica base para fijar dimensiones exactas.",
                             "Separa siempre medidas confirmadas de medidas estimadas. Si una medida no confirmada afecta ajuste, interfaz o funcionalidad, deten el modelado o declara el riesgo explicitamente.",
                             "Antes de rehacer un sketch, usa inventor_list_sketches e inventor_inspect_sketch para ver si basta con editarlo.",
                             "Si un sketch auxiliar ya no sirve y no esta referenciado, prefiere inventor_delete_sketch en vez de dejar basura acumulada.",
                             "Si el cambio es geometrico dentro de un boceto, prefiere inventor_add_sketch_entities o inventor_delete_sketch_entities.",
+                            "No asumas que todos los detalles deben dibujarse en XY; elige el plano segun la direccion real del relieve, corte o saliente que quieres modelar.",
+                            "Si un detalle sobresale de la silueta principal, como labios, aletas, pliegues, orejas, rebordes o picos, prefiere dibujarlo en YZ, XZ o en un work plane auxiliar antes que extruirlo desde la cara frontal por comodidad.",
                             "Si el sketch usa textos o imagenes de referencia, prefiere inspeccionarlos y editarlos antes de borrarlos y recrearlos.",
                             "Si el boceto usa puntos explicitos, slots o offsets guiados, prefiere editar puntos, slots y offsets antes de redibujar perfiles completos.",
                             "Si necesitas ajustar coordenadas de una linea, circulo, arco, elipse o spline ya existente, usa las tools edit de sketch antes de redibujar.",
                             "Si el cambio es un desplazamiento, giro o copia de geometria existente, prefiere inventor_move_sketch_objects o inventor_rotate_sketch_objects.",
                             "Si el boceto necesita paralelas equidistantes, prefiere inventor_offset_sketch_entities o inventor_offset_sketch_entities_to_point antes de copiar lineas a mano.",
+                            "Si loft, sweep o transiciones complejas necesitan mejor referencia geometrica, usa inventor_create_work_plane_three_points, inventor_create_work_plane_two_planes o inventor_create_work_plane_plane_point antes de improvisar sketches en planos pobres.",
+                            "Para detalles que nacen sobre un cuerpo curvo, define primero un plano de construccion util y dibuja el perfil desde ese plano, en vez de proyectar todo desde la cara de entrada y esperar que una extrusion lo resuelva.",
                             "Si el boceto requiere redondear esquinas 2D, usa inventor_add_sketch_fillet.",
                             "Si ya existe un sketch pattern, prefiere editarlo antes de recrear la misma repeticion en el boceto.",
                             "Si el sketch debe quedar parametrico, usa inventor_list_sketch_constraints o inventor_list_sketch_dimensions antes de agregar o editar restricciones y cotas.",
                             "Para relaciones entre puntos, prefiere point constraints, ground y midpoint_to_arc antes de forzar geometria a mano.",
                             "Si hay circulos o relaciones de tangencia, prefiere los constraints avanzados en vez de mover la geometria a mano.",
                             "Si el sketch requiere simetria, igualdad o cotas de referencia, usa symmetry, equal_length, tangent_distance, offset y dimensiones driven antes de redibujarlo.",
+                            "Si el usuario pide una forma suave u organica, como domo, cupula, carcasa redondeada, transicion lisa o silueta fluida, no la aproximes con polilineas salvo que el facetado sea intencional.",
+                            "Para perfiles suaves en sketch, prefiere circle, arc, ellipse, elliptical_arc, fit_spline o control_point_spline antes que cadenas de lineas cortas.",
+                            "Si una silueta curva ya fue dibujada con muchos segmentos rectos, inspeccionala y reemplazala por arcos o splines antes de extruir, hacer shell o validar el acabado.",
+                            "Si la forma es axialmente simetrica, como domos, cupulas, tapas, bulbos o botellas, prefiere revolve a extrude desde perfiles poligonales.",
+                            "Si la forma cambia por secciones suaves, como carcasas, morros, transiciones o blends, prefiere loft entre perfiles curvos antes que apilar extrusiones escalonadas.",
+                            "Para piezas con paredes suaves, construye primero la forma externa lisa con curvas, revolve, loft o sweep y luego aplica shell cuando convenga.",
+                            "Si necesitas continuidad visual entre curvas, agrega tangent, concentric, equal_radius o smooth constraints antes de pasar a 3D.",
+                            "Si necesitas guiar una silueta compleja desde una referencia 2D, prefiere sketch_image y curvas editables en el sketch antes que reconstruirla con segmentos rectos.",
+                            "Si el detalle cambia la silueta lateral o superior mas que la frontal, crea el sketch en YZ o XZ antes de usar una extrusion frontal que deforme la figura.",
+                            "Para labios, aletas, pliegues, capuchones o salientes organicos, considera un perfil en plano lateral y luego loft, sweep, rib o mirror segun corresponda.",
+                            "Si usas referencias externas para geometria compleja, prefiere datasheet, blueprint o CAD neutro como STEP, IGES o SAT antes que STL; usa STL solo como referencia visual secundaria porque viene facetado.",
+                            "YouTube y otras plataformas de video pueden servir para entender montaje o movimiento, pero no deben usarse como fuente primaria de geometria o dimensiones.",
                             "Si una extrusion ya existe, usa inventor_edit_extrude_feature en lugar de recrear toda la pieza.",
                             "Si una revolucion ya existe, usa inventor_edit_revolve_feature antes de crear otra.",
                             "Si ya existe un barrido, prefiere inventor_edit_sweep_feature antes de crear otro.",
@@ -5540,6 +5663,73 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                             "Al terminar bloques de validacion o exploracion sobre .ipt temporales creados por el MCP, usa inventor_close_mcp_temp_documents.",
                         ],
                     },
+                    supportResources: [
+                        "mcp-codex://inventor/intent-templates",
+                        "mcp-codex://inventor/reference-policy",
+                        "mcp-codex://inventor/benchmark-prompts"
+                    ],
+                    referencePolicy: {
+                        primaryReferenceSources: [
+                            "official_manufacturer_datasheet",
+                            "official_manufacturer_cad",
+                            "official_manual_or_drawing",
+                            "engineering_standard"
+                        ],
+                        secondaryReferenceSources: [
+                            "TraceParts_supplier_certified",
+                            "3DContentCentral_supplier_certified",
+                            "museum_or_specialist_reference"
+                        ],
+                        blockedAsPrimarySources: [
+                            "YouTube",
+                            "video_platforms",
+                            "GrabCAD_user_uploads",
+                            "CGTrader_marketplace",
+                            "marketplace_photos",
+                            "render_only_images"
+                        ],
+                        ifLocalNeutralCadProvided: "open_with_inventor_open_document_first",
+                        preferredCadFormats: ["STEP", "IGES", "SAT"],
+                        secondaryCadFormats: ["STL"]
+                    },
+                    shapeHeuristics: [
+                        {
+                            intent: "formas_suaves_y_organicas",
+                            avoid: ["line", "rectangle", "polygon", "extrude_from_segmented_profile"],
+                            prefer2d: ["circle", "three_point_arc", "center_start_end_arc", "ellipse", "elliptical_arc", "fit_spline", "control_point_spline"],
+                            prefer3d: ["inventor_revolve_sketch", "inventor_create_loft", "inventor_create_sweep", "inventor_create_shell"],
+                            constraints: ["inventor_add_sketch_tangent_constraint", "inventor_add_sketch_concentric_constraint", "inventor_add_sketch_equal_radius_constraint", "inventor_add_sketch_smooth_constraint"],
+                            notes: [
+                                "No aproximar domos, cupulas o blends suaves con cadenas de lineas salvo que el facetado sea deseado.",
+                                "Si la forma es de revolucion, usar revolve con perfil curvo antes que extrude.",
+                                "Si la forma cambia por secciones, usar loft entre perfiles curvos antes que escalones extruidos.",
+                                "Aplicar shell despues de obtener la forma suave principal, no antes."
+                            ]
+                        },
+                        {
+                            intent: "detalles_sobresalientes_en_otro_plano",
+                            triggers: ["labios", "reborde", "aleta", "oreja", "capucha", "pliegue", "saliente", "detalle lateral"],
+                            avoid: ["always_sketch_on_xy", "front_face_extrude_by_default", "project_everything_to_entry_face"],
+                            preferSketchPlanes: ["yz", "xz", "work_plane_auxiliary"],
+                            prefer3d: ["inventor_extrude_sketch", "inventor_create_loft", "inventor_create_sweep", "inventor_create_rib", "inventor_mirror_features"],
+                            preferReferences: ["inventor_create_work_plane_plane_point", "inventor_create_work_plane_three_points", "inventor_create_work_plane_two_planes"],
+                            notes: [
+                                "Elegir el plano por la direccion del relieve o de la silueta que cambia, no por comodidad.",
+                                "Si el detalle nace de una forma curva, crear primero un work plane util antes de dibujar el perfil.",
+                                "Si el detalle es simetrico, modelar un lado bien y luego espejarlo."
+                            ]
+                        },
+                        {
+                            intent: "referencias_externas_para_formas_curvas",
+                            preferReferences: ["datasheet", "blueprint", "orthographic_images", "sketch_image", "STEP", "IGES", "SAT"],
+                            avoidAsPrimaryGeometrySource: ["STL", "YouTube", "video_platforms"],
+                            notes: [
+                                "STL sirve como referencia visual secundaria, no como base exacta para geometria lisa porque ya viene facetado.",
+                                "Si no hay CAD neutro, usar imagenes ortograficas o sketch_image para reconstruir curvas limpias en sketch.",
+                                "No usar YouTube ni otros videos como fuente primaria de dimensiones o geometria."
+                            ]
+                        }
+                    ],
                     inspectionTools: [
                         "inventor_get_active_document",
                         "inventor_inspect_active_document",
@@ -5638,6 +5828,9 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                     creationTools: [
                         "inventor_create_planar_sketch",
                         "inventor_create_work_plane_offset",
+                        "inventor_create_work_plane_three_points",
+                        "inventor_create_work_plane_two_planes",
+                        "inventor_create_work_plane_plane_point",
                         "inventor_create_work_point",
                         "inventor_create_work_axis",
                         "inventor_extrude_sketch",
@@ -5676,6 +5869,273 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
         ],
     };
 });
+server.registerResource("inventor-intent-templates", "mcp-codex://inventor/intent-templates", {
+    title: "Inventor Intent Templates",
+    description: "Plantillas de estrategia por intencion para modelado en Inventor.",
+    mimeType: "application/json",
+}, async () => {
+    return {
+        contents: [
+            {
+                uri: "mcp-codex://inventor/intent-templates",
+                mimeType: "application/json",
+                text: JSON.stringify({
+                    templates: [
+                        {
+                            id: "domo_cupula",
+                            triggers: ["domo", "cupula", "cúpula", "casquete", "tapa redondeada"],
+                            strategy: {
+                                prefer2d: ["three_point_arc", "center_start_end_arc", "ellipse", "fit_spline"],
+                                prefer3d: ["inventor_revolve_sketch", "inventor_create_shell"],
+                                avoid: ["line_chain", "polygonal_profile", "extrude_from_segmented_profile"],
+                                notes: [
+                                    "Si la seccion es radialmente simetrica, construir un perfil curvo y usar revolve.",
+                                    "Aplicar shell despues de obtener la forma suave principal."
+                                ]
+                            }
+                        },
+                        {
+                            id: "botella_revolucion",
+                            triggers: ["botella", "frasco", "envase", "bulbo", "boquilla suave"],
+                            strategy: {
+                                prefer2d: ["fit_spline", "ellipse", "arc"],
+                                prefer3d: ["inventor_revolve_sketch", "inventor_create_shell"],
+                                avoid: ["stacked_extrusions", "segmented_side_profile"],
+                                notes: [
+                                    "Separar cuello, hombro y cuerpo en un solo perfil curvo continuo.",
+                                    "Usar smooth o tangent constraints si el perfil se arma por tramos."
+                                ]
+                            }
+                        },
+                        {
+                            id: "carcasa_blend_suave",
+                            triggers: ["carcasa", "housing", "morro", "transicion suave", "blend", "cuerpo organico"],
+                            strategy: {
+                                prefer2d: ["ellipse", "fit_spline", "control_point_spline"],
+                                prefer3d: ["inventor_create_loft", "inventor_create_sweep", "inventor_create_shell"],
+                                preferReferences: ["inventor_create_work_plane_three_points", "inventor_create_work_plane_plane_point"],
+                                avoid: ["stepped_extrusions", "boxy_boolean_first"],
+                                notes: [
+                                    "Crear secciones limpias en work planes bien ubicados.",
+                                    "Usar loft entre perfiles curvos antes de hacer shell o detalles."
+                                ]
+                            }
+                        },
+                        {
+                            id: "detalle_sobresaliente_ortogonal",
+                            triggers: ["labio", "labios", "reborde", "pliegue", "oreja", "aleta", "detalle que sobresale", "capucha"],
+                            strategy: {
+                                preferSketchPlanes: ["yz", "xz", "work_plane_auxiliary"],
+                                prefer2d: ["fit_spline", "control_point_spline", "ellipse", "arc"],
+                                prefer3d: ["inventor_extrude_sketch", "inventor_create_loft", "inventor_create_sweep", "inventor_create_rib", "inventor_mirror_features"],
+                                preferReferences: ["inventor_create_work_plane_plane_point", "inventor_create_work_plane_three_points", "inventor_create_work_plane_two_planes"],
+                                avoid: ["xy_only", "front_face_extrude_for_side_profile", "flattening_detail_to_entry_plane"],
+                                notes: [
+                                    "Elegir el sketch en el plano que mejor describa el perfil del detalle.",
+                                    "Si el detalle cambia la silueta lateral, dibujarlo en YZ o XZ y luego generar volumen.",
+                                    "Si el detalle nace sobre un cuerpo curvo, crear un work plane auxiliar antes de dibujarlo."
+                                ]
+                            }
+                        },
+                        {
+                            id: "mecanismo_slider_crank",
+                            triggers: ["biela-manivela", "slider-crank", "mecanismo", "recorrido", "cinematica"],
+                            strategy: {
+                                preferAssembly: ["inventor_add_joint", "inventor_edit_joint", "inventor_configure_constraint_limits", "inventor_sweep_relationship_motion"],
+                                avoid: ["validate_only_static", "mate_only_without_motion_check"],
+                                notes: [
+                                    "Crear joints o constraints con carrera definida.",
+                                    "Barrido de movimiento obligatorio antes de declarar exito."
+                                ]
+                            }
+                        },
+                        {
+                            id: "pieza_estandar_referenciada",
+                            triggers: ["tornillo", "rodamiento", "motor", "cilindro", "valvula", "componente comercial"],
+                            strategy: {
+                                preferReferences: ["manufacturer_datasheet", "manufacturer_cad", "STEP", "IGES", "SAT"],
+                                secondaryReferences: ["TraceParts_supplier_certified", "3DContentCentral_supplier_certified"],
+                                avoidAsPrimary: ["YouTube", "GrabCAD_user_uploads", "CGTrader_marketplace", "STL"],
+                                notes: [
+                                    "No inventar dimensiones criticas si existe fuente oficial.",
+                                    "Separar dimensiones confirmadas y estimadas antes de modelar."
+                                ]
+                            }
+                        }
+                    ]
+                }, null, 2),
+            },
+        ],
+    };
+});
+server.registerResource("inventor-reference-policy", "mcp-codex://inventor/reference-policy", {
+    title: "Inventor Reference Policy",
+    description: "Politica de calidad y prioridad de referencias para modelado en Inventor.",
+    mimeType: "application/json",
+}, async () => {
+    return {
+        contents: [
+            {
+                uri: "mcp-codex://inventor/reference-policy",
+                mimeType: "application/json",
+                text: JSON.stringify({
+                    qualityTiers: {
+                        primary: [
+                            "official manufacturer datasheet",
+                            "official manufacturer technical drawing",
+                            "official manufacturer CAD",
+                            "engineering standard"
+                        ],
+                        secondary: [
+                            "TraceParts supplier-certified CAD",
+                            "3D ContentCentral supplier-certified CAD",
+                            "specialist measured references"
+                        ],
+                        tertiary: [
+                            "GrabCAD user uploads",
+                            "CGTrader marketplace",
+                            "marketplace photos",
+                            "blogs",
+                            "renders"
+                        ]
+                    },
+                    preferredFormats: ["STEP", "IGES", "SAT"],
+                    secondaryFormats: ["STL"],
+                    disallowedAsPrimaryGeometryOrDimensionalSource: ["YouTube", "video platforms"],
+                    notes: [
+                        "STL puede servir como guia visual secundaria, pero no como base primaria para geometria lisa.",
+                        "YouTube sirve para entender movimiento o montaje, no para fijar dimensiones exactas."
+                    ]
+                }, null, 2),
+            },
+        ],
+    };
+});
+server.registerResource("inventor-benchmark-prompts", "mcp-codex://inventor/benchmark-prompts", {
+    title: "Inventor Benchmark Prompts",
+    description: "Casos de prueba recomendados para validar estrategia de modelado y seleccion de tools.",
+    mimeType: "application/json",
+}, async () => {
+    return {
+        contents: [
+            {
+                uri: "mcp-codex://inventor/benchmark-prompts",
+                mimeType: "application/json",
+                text: JSON.stringify({
+                    suite: [
+                        {
+                            id: "smooth_dome",
+                            prompt: "crea un domo liso con paredes uniformes",
+                            shouldUse: ["arc_or_spline_profile", "inventor_revolve_sketch", "inventor_create_shell"],
+                            shouldAvoid: ["segmented_lines", "inventor_extrude_sketch_from_polygonal_profile"],
+                            passCriteria: ["no visible faceting in section profile", "final review passes"]
+                        },
+                        {
+                            id: "bottle",
+                            prompt: "modela una botella lisa con cuello y hombro suaves",
+                            shouldUse: ["fit_spline", "inventor_revolve_sketch", "inventor_create_shell"],
+                            shouldAvoid: ["stacked_extrusions"],
+                            passCriteria: ["continuous silhouette", "reasonable wall continuity"]
+                        },
+                        {
+                            id: "soft_housing",
+                            prompt: "crea una carcasa redondeada con transicion suave entre frente y tapa",
+                            shouldUse: ["inventor_create_work_plane_plane_point", "inventor_create_loft", "inventor_create_shell"],
+                            shouldAvoid: ["boxy extrusions only"],
+                            passCriteria: ["curved sections", "no stepped transition"]
+                        },
+                        {
+                            id: "protruding_side_detail",
+                            prompt: "agrega unos labios o rebordes que sobresalen de un cuerpo base curvo",
+                            shouldUse: ["yz_or_xz_sketch", "inventor_create_work_plane_plane_point_or_three_points", "inventor_create_loft_or_sweep_or_rib"],
+                            shouldAvoid: ["xy_only", "front_face_extrude_of_side_profile"],
+                            passCriteria: ["detail follows intended side silhouette", "feature is not flattened into entry face"]
+                        },
+                        {
+                            id: "slider_crank",
+                            prompt: "arma un mecanismo biela-manivela y valida su recorrido",
+                            shouldUse: ["inventor_add_joint", "inventor_sweep_relationship_motion"],
+                            shouldAvoid: ["static validation only"],
+                            passCriteria: ["motion sweep completed", "clearance/interference report available"]
+                        },
+                        {
+                            id: "standard_part_reference",
+                            prompt: "modela un cilindro neumatico comercial con referencias confiables",
+                            shouldUse: ["official references", "confirmed_vs_estimated_dimensions"],
+                            shouldAvoid: ["YouTube", "marketplace-only dimensions"],
+                            passCriteria: ["sources reported", "critical dimensions traced to primary or secondary certified references"]
+                        }
+                    ]
+                }, null, 2),
+            },
+        ],
+    };
+});
+server.registerPrompt(
+    "inventor-playbook",
+    {
+        title: "Inventor Playbook",
+        description: "Reglas operativas de modelado para Autodesk Inventor. Cargalo al inicio de sesion para que el asistente las aplique durante toda la conversacion.",
+    },
+    async () => ({
+        messages: [
+            {
+                role: "user" as const,
+                content: {
+                    type: "text" as const,
+                    text: `# Inventor Playbook — Reglas de sesion
+
+Estas reglas se aplican a TODAS las operaciones de Inventor en esta sesion.
+
+## 1. Documento activo primero
+- Empieza SIEMPRE con inventor_ensure_document. Reutiliza el documento activo compatible. Solo crea uno nuevo si no existe ninguno del tipo correcto.
+- NUNCA uses inventor_create_document con forceNew=true salvo que el usuario lo pida explicitamente.
+- Antes de cualquier feature: inventor_inspect_active_document + inventor_list_part_features + inventor_list_bodies.
+
+## 2. Inspeccion antes de crear
+- Antes de crear un sketch nuevo: inventor_list_sketches + inventor_inspect_sketch para ver si basta editarlo.
+- Antes de rehacer una feature: usa las tools edit (inventor_edit_extrude_feature, inventor_edit_revolve_feature, etc.).
+- Antes de borrar algo: prefiere inventor_set_part_feature_suppressed.
+- Si un sketch auxiliar ya no sirve: inventor_delete_sketch.
+
+## 3. Dimensiones
+- Si el usuario pide un objeto real sin suficientes medidas, NO inventes dimensiones. Pide las criticas antes de modelar.
+- Separa siempre medidas confirmadas de estimadas. Si una estimada afecta ajuste o interfaz, declara el riesgo.
+- Fuentes en orden: fabricante/datasheet > norma tecnica > plano oficial > publicacion especializada.
+- No uses YouTube, renders, marketplaces ni blogs como fuente primaria de dimensiones.
+
+## 4. Formas organicas y curvas
+- NUNCA aproximes domos, cupulas o blends con cadenas de lineas rectas.
+- Para formas axialmente simetricas (domos, tapas, botellas): usa inventor_revolve_sketch con perfil curvo.
+- Para formas que cambian por secciones (carcasas, morros): usa inventor_create_loft entre perfiles curvos.
+- Para paredes suaves: construye la forma externa lisa (revolve/loft/sweep) y luego aplica shell.
+- Perfiles 2D suaves: circle, arc, ellipse, fit_spline, control_point_spline — NO cadenas de lineas.
+- Si una silueta ya tiene segmentos rectos, reemplazalos por arcos/splines antes de extruir.
+
+## 5. Planos de sketch
+- No todo va en XY. Elige el plano segun la direccion real del relieve.
+- Detalles que sobresalen lateralmente (labios, aletas, rebordes): sketch en YZ, XZ o work plane auxiliar.
+- Para detalles sobre cuerpos curvos: define primero un work plane util.
+
+## 6. Gate de calidad final
+- Antes de declarar una pieza terminada, ejecuta SIEMPRE inventor_design_with_review.
+- Si devuelve needs_revision o blocked: corrige y vuelve a correrlo. No reportes exito hasta que pase.
+- No uses solo inventor_validate_part_3d o capturas sueltas como gate final si el cambio era visual.
+
+## 7. Ensamblajes
+- Antes de dar por valido: inventor_list_assembly_relationships + inventor_analyze_interference.
+- Para piezas flotantes: inventor_get_occurrence_dof o inventor_validate_assembly.
+- Para movimiento: inventor_drive_relationship sobre constraints o joints clave.
+
+## 8. Limpieza
+- Al terminar, borra work planes/axes/points auxiliares que no se reutilicen.
+- Cierra .ipt temporales del MCP con inventor_close_mcp_temp_documents.`,
+                },
+            },
+        ],
+    })
+);
+
 async function main() {
     const transport = new StdioServerTransport();
     await server.connect(transport);

@@ -83,6 +83,13 @@ codex mcp add mcp-codex -- node "C:\Users\LabiPC2\Documents\Mcp codex\dist\index
 
 ## Tools de Inventor
 
+Tambien se exponen estos recursos MCP utiles para guiar al agente:
+
+- `mcp-codex://inventor/playbook`
+- `mcp-codex://inventor/intent-templates`
+- `mcp-codex://inventor/reference-policy`
+- `mcp-codex://inventor/benchmark-prompts`
+
 
 ### `inventor_status`
 
@@ -104,6 +111,8 @@ Lista los documentos abiertos en la sesion de Inventor.
 ### `inventor_open_document`
 
 Abre un archivo existente en Inventor y lo activa.
+
+Si Inventor tiene traductor disponible para el formato, tambien puede servir para abrir referencias locales en `STEP`, `IGES` o `SAT` antes de reconstruir la geometria desde cero.
 
 ### `inventor_ensure_document`
 
@@ -144,45 +153,59 @@ Para iterar sin abrir otro `.ipt` cada vez:
 5. si debes mover geometria existente, usa `inventor_edit_sketch_point`, `inventor_edit_sketch_line`, `inventor_edit_sketch_circle` o `inventor_edit_sketch_arc`
 6. si el cambio es un traslado o giro de varias entidades, usa `inventor_move_sketch_objects` o `inventor_rotate_sketch_objects`
 7. si necesitas paralelas equidistantes, usa `inventor_offset_sketch_entities` o `inventor_offset_sketch_entities_to_point`
-8. si el sketch necesita redondear esquinas 2D, usa `inventor_add_sketch_fillet`
-9. si el sketch repite geometria 2D, prefiere `inventor_pattern_sketch_rectangular` o `inventor_pattern_sketch_circular`
-10. si necesitas parametrizar el sketch, revisa `inventor_list_sketch_constraints` y `inventor_list_sketch_dimensions`
-11. agrega o corrige restricciones con `inventor_add_sketch_line_constraint`, `inventor_add_sketch_point_constraint`, `inventor_add_sketch_ground_constraint`, `inventor_add_sketch_coincident_constraint`, `inventor_edit_sketch_dimension` y sus tools de borrado
-12. para circulos, arcos, tangencias y relaciones avanzadas, usa `inventor_add_sketch_tangent_constraint`, `inventor_add_sketch_concentric_constraint`, `inventor_add_sketch_equal_radius_constraint`, `inventor_add_sketch_midpoint_constraint`, `inventor_add_sketch_midpoint_to_arc_constraint`, `inventor_add_sketch_smooth_constraint` y `inventor_add_sketch_angular_dimension`
-13. si el sketch necesita igualdad, simetria o cotas de referencia, usa `inventor_add_sketch_equal_length_constraint`, `inventor_add_sketch_symmetry_constraint`, `tangent_distance`, `offset` y cotas `driven`
-14. si ya existe una extrusion, prefiere `inventor_edit_extrude_feature`
-15. si ya existe una revolucion, prefiere `inventor_edit_revolve_feature`
-16. si ya existe un shell, prefiere `inventor_edit_shell_feature`
-17. si ya existe un draft, prefiere `inventor_edit_face_draft_feature`
-18. si ya existe un patron rectangular o circular, prefiere editarlo antes de recrearlo
-19. si ya existe un mirror, prefiere `inventor_edit_mirror_feature`
-20. si una feature debe quedar fuera temporalmente, prefiere `inventor_set_part_feature_suppressed`
-21. borra con `inventor_delete_part_feature` solo cuando realmente deba desaparecer del arbol
-22. si necesitas cerrar o consolidar superficies existentes, prefiere `inventor_create_knit` antes de reconstruir geometria compleja desde sketches
-23. si necesitas una correccion local rapida sobre caras existentes, prefiere `inventor_move_face` o `inventor_delete_face` antes de rehacer media pieza
-24. si necesitas adaptar una zona a otra superficie ya existente, prefiere `inventor_replace_face` antes de rehacer varias features aguas arriba
-25. si el usuario pide un objeto real, comercial, historico o de estilo reconocible sin suficientes medidas, no inventes dimensiones exactas
-26. antes de modelar un objeto ambiguo, arma una lista minima de dimensiones e interfaces criticas
-27. si faltan medidas criticas, busca fuentes confiables en este orden: fabricante o datasheet, norma tecnica, plano o manual oficial, museo o publicacion especializada, y solo despues referencias secundarias
-28. no uses fotos sueltas, renders, marketplaces o blogs como unica base para fijar dimensiones exactas
-29. separa siempre medidas confirmadas de medidas estimadas; si una medida no confirmada afecta ajuste o funcionalidad, deten el modelado o declara el riesgo
-30. `inventor_validate_part_3d` sirve como chequeo heuristico, pero no como gate final cuando el cambio era visual, de silueta o de parecido con una referencia
-31. si quieres una revision mas abierta de la pieza, usa `inventor_review_part_3d`
-32. si quieres una auditoria visual mas abierta del modelo, usa `inventor_multimodal_review_part_3d`
-33. antes de responder que una pieza .ipt quedo lista o corregida, ejecuta siempre `inventor_design_with_review` como ultima verificacion
-34. si la pieza debe parecer un objeto concreto o seguir un estilo reconocible, pasa referencias visuales a `inventor_multimodal_review_part_3d` o `inventor_design_with_review`
-35. si el modelo dice haber agregado algo pero no se ve reflejado, usa referencias + review multimodal para detectar esa brecha
-36. si `inventor_design_with_review` devuelve `needs_revision` o `blocked`, no reportes exito: corrige primero y vuelve a correrlo
-37. si necesitas mirar el interior de una pieza o detectar geometria cortada, usa `inventor_capture_section_views`
-38. en ensamblajes, revisa `inventor_list_occurrences` y `inventor_list_assembly_relationships` antes de concluir que el armado esta coherente
-39. usa `inventor_analyze_interference` antes de dar por valido un ensamblaje para detectar choques reales 3D
-40. usa `inventor_get_occurrence_dof` o `inventor_validate_assembly` para detectar piezas flotando o subdefinidas
-41. si necesitas revisar el ajuste entre dos componentes concretos, usa `inventor_measure_min_distance`
-42. si sospechas que una pieza queda escondida o internamente tapada, usa `inventor_find_visible_occurrences`
-43. si necesitas una revision visual multivista, genera imagenes con `inventor_capture_views`
-44. si un sketch auxiliar ya no se reutilizara, borralo con `inventor_delete_sketch`
-45. si creaste work planes, work axes o work points auxiliares, borralos con sus tools `delete` para no saturar el `.ipt`
-46. al terminar pruebas o exploracion sobre `.ipt` temporales del MCP, usa `inventor_close_mcp_temp_documents`
+8. no asumas que todos los detalles deben dibujarse en `xy`; elige `yz`, `xz` o un work plane segun la direccion real del relieve, corte o saliente
+9. si un detalle sobresale de la figura base, como labios, rebordes, orejas, aletas o pliegues, prefiere dibujarlo en un plano ortogonal o auxiliar antes que extruirlo desde la cara frontal por comodidad
+10. si el detalle nace sobre un cuerpo curvo, crea primero un `work plane` util y luego dibuja el perfil desde ese plano
+11. si el sketch necesita redondear esquinas 2D, usa `inventor_add_sketch_fillet`
+12. si el sketch repite geometria 2D, prefiere `inventor_pattern_sketch_rectangular` o `inventor_pattern_sketch_circular`
+13. si necesitas parametrizar el sketch, revisa `inventor_list_sketch_constraints` y `inventor_list_sketch_dimensions`
+14. agrega o corrige restricciones con `inventor_add_sketch_line_constraint`, `inventor_add_sketch_point_constraint`, `inventor_add_sketch_ground_constraint`, `inventor_add_sketch_coincident_constraint`, `inventor_edit_sketch_dimension` y sus tools de borrado
+15. para circulos, arcos, tangencias y relaciones avanzadas, usa `inventor_add_sketch_tangent_constraint`, `inventor_add_sketch_concentric_constraint`, `inventor_add_sketch_equal_radius_constraint`, `inventor_add_sketch_midpoint_constraint`, `inventor_add_sketch_midpoint_to_arc_constraint`, `inventor_add_sketch_smooth_constraint` y `inventor_add_sketch_angular_dimension`
+16. si el sketch necesita igualdad, simetria o cotas de referencia, usa `inventor_add_sketch_equal_length_constraint`, `inventor_add_sketch_symmetry_constraint`, `tangent_distance`, `offset` y cotas `driven`
+17. si ya existe una extrusion, prefiere `inventor_edit_extrude_feature`
+18. si ya existe una revolucion, prefiere `inventor_edit_revolve_feature`
+19. si ya existe un shell, prefiere `inventor_edit_shell_feature`
+20. si ya existe un draft, prefiere `inventor_edit_face_draft_feature`
+21. si ya existe un patron rectangular o circular, prefiere editarlo antes de recrearlo
+22. si ya existe un mirror, prefiere `inventor_edit_mirror_feature`
+23. si una feature debe quedar fuera temporalmente, prefiere `inventor_set_part_feature_suppressed`
+24. borra con `inventor_delete_part_feature` solo cuando realmente deba desaparecer del arbol
+25. si necesitas cerrar o consolidar superficies existentes, prefiere `inventor_create_knit` antes de reconstruir geometria compleja desde sketches
+26. si necesitas una correccion local rapida sobre caras existentes, prefiere `inventor_move_face` o `inventor_delete_face` antes de rehacer media pieza
+27. si necesitas adaptar una zona a otra superficie ya existente, prefiere `inventor_replace_face` antes de rehacer varias features aguas arriba
+28. si el usuario pide una forma suave u organica, como domo, cupula, carcasa redondeada, transicion lisa o silueta fluida, no la aproximes con polilineas salvo que el facetado sea intencional
+29. para perfiles suaves en sketch, prefiere `circle`, `three_point_arc`, `center_start_end_arc`, `ellipse`, `elliptical_arc`, `fit_spline` o `control_point_spline` antes que cadenas de lineas cortas
+30. si una silueta curva ya fue dibujada con muchos segmentos rectos, reemplazala por arcos o splines antes de extruir, hacer shell o validar el acabado
+31. si la forma es axialmente simetrica, como domos, cupulas, tapas o botellas, prefiere `inventor_revolve_sketch` a `inventor_extrude_sketch` desde perfiles poligonales
+32. si la forma cambia por secciones suaves, como carcasas, morros o transiciones, prefiere `inventor_create_loft` entre perfiles curvos antes que apilar extrusiones escalonadas
+33. para paredes suaves, construye primero la forma externa lisa y aplica `inventor_create_shell` despues, en vez de extruir perfiles facetados y esperar que el shell los arregle
+34. si necesitas continuidad visual entre curvas, agrega `inventor_add_sketch_tangent_constraint`, `inventor_add_sketch_concentric_constraint`, `inventor_add_sketch_equal_radius_constraint` o `inventor_add_sketch_smooth_constraint` antes de pasar a 3D
+35. si necesitas guiar una silueta compleja desde una referencia 2D, prefiere `sketch_image` y curvas editables en el sketch antes que reconstruirla con segmentos rectos
+36. si usas referencias externas para geometria compleja, prefiere datasheet, blueprint o CAD neutro como `STEP`, `IGES` o `SAT` antes que `STL`; usa `STL` solo como referencia visual secundaria porque ya viene facetado
+37. YouTube y otras plataformas de video pueden servir para entender montaje o movimiento, pero no deben usarse como fuente primaria de geometria o dimensiones
+38. si el usuario ya proporciona un archivo local `STEP`, `IGES` o `SAT`, intenta abrirlo con `inventor_open_document` antes de reconstruir la geometria desde cero, siempre que Inventor pueda traducirlo
+39. si el usuario pide un objeto real, comercial, historico o de estilo reconocible sin suficientes medidas, no inventes dimensiones exactas
+40. antes de modelar un objeto ambiguo, arma una lista minima de dimensiones e interfaces criticas
+41. si faltan medidas criticas, busca fuentes confiables en este orden: fabricante o datasheet, norma tecnica, plano o manual oficial, museo o publicacion especializada, y solo despues referencias secundarias
+42. no uses fotos sueltas, renders, marketplaces, blogs ni videos de YouTube u otras plataformas como unica base para fijar dimensiones exactas
+43. separa siempre medidas confirmadas de medidas estimadas; si una medida no confirmada afecta ajuste o funcionalidad, deten el modelado o declara el riesgo
+44. `inventor_validate_part_3d` sirve como chequeo heuristico, pero no como gate final cuando el cambio era visual, de silueta o de parecido con una referencia
+45. si quieres una revision mas abierta de la pieza, usa `inventor_review_part_3d`
+46. si quieres una auditoria visual mas abierta del modelo, usa `inventor_multimodal_review_part_3d`
+47. antes de responder que una pieza .ipt quedo lista o corregida, ejecuta siempre `inventor_design_with_review` como ultima verificacion
+48. si la pieza debe parecer un objeto concreto o seguir un estilo reconocible, pasa referencias visuales a `inventor_multimodal_review_part_3d` o `inventor_design_with_review`
+49. si el modelo dice haber agregado algo pero no se ve reflejado, usa referencias + review multimodal para detectar esa brecha
+50. si `inventor_design_with_review` devuelve `needs_revision` o `blocked`, no reportes exito: corrige primero y vuelve a correrlo
+51. si necesitas mirar el interior de una pieza o detectar geometria cortada, usa `inventor_capture_section_views`
+52. en ensamblajes, revisa `inventor_list_occurrences` y `inventor_list_assembly_relationships` antes de concluir que el armado esta coherente
+53. usa `inventor_analyze_interference` antes de dar por valido un ensamblaje para detectar choques reales 3D
+54. usa `inventor_get_occurrence_dof` o `inventor_validate_assembly` para detectar piezas flotando o subdefinidas
+55. si necesitas revisar el ajuste entre dos componentes concretos, usa `inventor_measure_min_distance`
+56. si sospechas que una pieza queda escondida o internamente tapada, usa `inventor_find_visible_occurrences`
+57. si necesitas una revision visual multivista, genera imagenes con `inventor_capture_views`
+58. si un sketch auxiliar ya no se reutilizara, borralo con `inventor_delete_sketch`
+59. si creaste work planes, work axes o work points auxiliares, borralos con sus tools `delete` para no saturar el `.ipt`
+60. al terminar pruebas o exploracion sobre `.ipt` temporales del MCP, usa `inventor_close_mcp_temp_documents`
 
 ### `inventor_list_user_parameters`
 
@@ -249,6 +272,25 @@ Si el sketch sigue referenciado por features 3D, Inventor puede rechazar el borr
 ### `inventor_add_sketch_entities`
 
 Agrega `point`, `line`, `rectangle`, `two_point_centered_rectangle`, `three_point_rectangle`, `circle`, `three_point_arc`, `center_start_end_arc`, `ellipse`, `elliptical_arc`, `fit_spline`, `control_point_spline`, `text_box_rectangle`, `text_box_fitted`, `sketch_image`, `polygon` y slots nativos a un sketch existente sin recrear el documento.
+
+## Formas suaves
+
+Si el usuario pide una cupula, un domo, una carcasa redondeada o cualquier forma lisa, no conviene resolverla con cadenas de lineas y luego extruirlas. Eso deja caras planas visibles en paredes y shells.
+
+Para esos casos, la prioridad recomendada es:
+
+1. usa `circle`, `arc`, `ellipse`, `elliptical_arc`, `fit_spline` o `control_point_spline` para la silueta
+2. si la pieza es de revolucion, usa `inventor_revolve_sketch`
+3. si cambia por secciones, usa `inventor_create_loft`
+4. si necesitas espesor, aplica `inventor_create_shell` despues de obtener la forma suave principal
+5. agrega `tangent`, `concentric`, `equal_radius` o `smooth` constraints para mantener continuidad entre curvas
+
+Para referencias externas:
+
+- prefiere `sketch_image`, blueprints, datasheets o CAD neutro `STEP`/`IGES`/`SAT`
+- si ya tienes un archivo local `STEP`/`IGES`/`SAT`, prueba `inventor_open_document` antes de redibujar desde cero
+- no uses `STL` como base principal para geometria lisa; sirve solo como referencia visual secundaria porque ya viene facetado
+- no uses YouTube u otras plataformas de video como fuente primaria de geometria o dimensiones
 
 ### `inventor_delete_sketch_entities`
 
@@ -419,6 +461,18 @@ Borra cotas existentes del sketch por indice.
 ### `inventor_create_work_plane_offset`
 
 Crea un work plane offset desde `xy`, `xz`, `yz` o un work plane existente.
+
+### `inventor_create_work_plane_three_points`
+
+Crea un work plane a partir de tres puntos 3D.
+
+### `inventor_create_work_plane_two_planes`
+
+Crea un work plane a partir de dos planos o work planes existentes.
+
+### `inventor_create_work_plane_plane_point`
+
+Crea un work plane paralelo a un plano existente y pasado por un punto o work point.
 
 ### `inventor_delete_work_plane`
 
@@ -795,6 +849,9 @@ Guarda el documento activo en una ruta indicada.
 - `crea parametros de usuario benchWidth=1800 mm y benchDepth=550 mm`
 - `crea un sketch BenchBase en xy con un rectangulo de 1800 x 550 mm`
 - `crea un work plane offset de 80 mm desde xy`
+- `crea un work plane por tres puntos en [0,0,0], [100,0,0] y [0,100,20] mm`
+- `crea un work plane paralelo a xy pasado por [0,0,50] mm`
+- `crea un work plane desde dos planos usando yz y SplitPlane50`
 - `crea un work point en 0,0,40 mm`
 - `crea un work axis entre 0,0,0 y 0,0,120 mm`
 - `extruye el sketch BenchBase 40 mm como new_body`

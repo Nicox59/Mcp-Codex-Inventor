@@ -471,8 +471,10 @@ export type InventorBodyFaceSummary = {
 
 export type InventorWorkPlaneSummary = {
   name: string;
-  basePlaneName: string;
-  offset: string;
+  creationMethod: string;
+  referenceNames: string[];
+  basePlaneName: string | null;
+  offset: string | null;
 };
 
 export type InventorWorkPointSummary = {
@@ -1318,6 +1320,34 @@ export type InventorWorkPlaneOffsetInput = {
   plane?: InventorSketchPlane;
   workPlaneName?: string;
   offsetExpression: string;
+  featureName?: string;
+};
+
+export type InventorWorkPlaneThreePointsInput = {
+  pointOne: [number, number, number];
+  pointTwo: [number, number, number];
+  pointThree: [number, number, number];
+  units?: InventorLengthUnits;
+  construction?: boolean;
+  featureName?: string;
+};
+
+export type InventorWorkPlaneTwoPlanesInput = {
+  planeOne?: InventorSketchPlane;
+  workPlaneOneName?: string;
+  planeTwo?: InventorSketchPlane;
+  workPlaneTwoName?: string;
+  construction?: boolean;
+  featureName?: string;
+};
+
+export type InventorWorkPlanePlanePointInput = {
+  plane?: InventorSketchPlane;
+  workPlaneName?: string;
+  point?: [number, number, number];
+  workPointName?: string;
+  units?: InventorLengthUnits;
+  construction?: boolean;
   featureName?: string;
 };
 
@@ -2463,6 +2493,26 @@ function Test-IsOriginWorkPlane($componentDefinition, $workPlane) {
   }
 
   return $false
+}
+
+function Get-WorkPlaneSummary($workPlane, [string]$creationMethod, $referenceNames, [string]$offsetExpression = $null) {
+  $references = @()
+
+  if ($null -ne $referenceNames) {
+    foreach ($referenceName in $referenceNames) {
+      if (-not [string]::IsNullOrWhiteSpace([string]$referenceName)) {
+        $references += [string]$referenceName
+      }
+    }
+  }
+
+  return [ordered]@{
+    name = [string]$workPlane.Name
+    creationMethod = $creationMethod
+    referenceNames = $references
+    basePlaneName = if ($references.Count -gt 0) { [string]$references[0] } else { $null }
+    offset = if ([string]::IsNullOrWhiteSpace($offsetExpression)) { $null } else { [string]$offsetExpression }
+  }
 }
 
 function Test-IsOriginWorkAxis($componentDefinition, $workAxis) {
@@ -7756,11 +7806,119 @@ if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
 
 $result = [ordered]@{
   document = Get-DocumentSummary $doc
-  workPlane = [ordered]@{
-    name = [string]$workPlane.Name
-    basePlaneName = [string]$basePlane.Name
-    offset = [string]$payload.offsetExpression
-  }
+  workPlane = Get-WorkPlaneSummary $workPlane 'offset' @([string]$basePlane.Name) ([string]$payload.offsetExpression)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function createInventorWorkPlaneThreePoints(
+  input: InventorWorkPlaneThreePointsInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; workPlane: InventorWorkPlaneSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; workPlane: InventorWorkPlaneSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+$construction = if ($null -eq $payload.construction) { $false } else { [bool]$payload.construction }
+$pointOne = Convert-PointToCm $app $payload.pointOne $units
+$pointTwo = Convert-PointToCm $app $payload.pointTwo $units
+$pointThree = Convert-PointToCm $app $payload.pointThree $units
+$workPlane = $componentDefinition.WorkPlanes.AddByThreePoints($pointOne, $pointTwo, $pointThree, $construction)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $workPlane.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  workPlane = Get-WorkPlaneSummary $workPlane 'three_points' @(
+    "pointOne=$([string]::Join(',', @($payload.pointOne)))",
+    "pointTwo=$([string]::Join(',', @($payload.pointTwo)))",
+    "pointThree=$([string]::Join(',', @($payload.pointThree)))"
+  )
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function createInventorWorkPlaneTwoPlanes(
+  input: InventorWorkPlaneTwoPlanesInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; workPlane: InventorWorkPlaneSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; workPlane: InventorWorkPlaneSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$construction = if ($null -eq $payload.construction) { $false } else { [bool]$payload.construction }
+$planeOne = Resolve-WorkPlane $componentDefinition ([string]$payload.planeOne) ([string]$payload.workPlaneOneName)
+$planeTwo = Resolve-WorkPlane $componentDefinition ([string]$payload.planeTwo) ([string]$payload.workPlaneTwoName)
+$workPlane = $componentDefinition.WorkPlanes.AddByTwoPlanes($planeOne, $planeTwo, $construction)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $workPlane.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  workPlane = Get-WorkPlaneSummary $workPlane 'two_planes' @([string]$planeOne.Name, [string]$planeTwo.Name)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`, 180000);
+}
+
+export async function createInventorWorkPlanePlanePoint(
+  input: InventorWorkPlanePlanePointInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; workPlane: InventorWorkPlaneSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; workPlane: InventorWorkPlaneSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$construction = if ($null -eq $payload.construction) { $false } else { [bool]$payload.construction }
+$basePlane = Resolve-WorkPlane $componentDefinition ([string]$payload.plane) ([string]$payload.workPlaneName)
+$pointReferenceName = $null
+
+if (-not [string]::IsNullOrWhiteSpace([string]$payload.workPointName)) {
+  $workPoint = Resolve-WorkPoint $componentDefinition ([string]$payload.workPointName)
+  $point = $workPoint.Point
+  $pointReferenceName = [string]$workPoint.Name
+} elseif ($null -ne $payload.point) {
+  $units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+  $point = Convert-PointToCm $app $payload.point $units
+  $pointReferenceName = "point=$([string]::Join(',', @($payload.point)))"
+} else {
+  throw 'Debes indicar point o workPointName para crear el work plane.'
+}
+
+$workPlane = $componentDefinition.WorkPlanes.AddByPlaneAndPoint($basePlane, $point, $construction)
+
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $workPlane.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  workPlane = Get-WorkPlaneSummary $workPlane 'plane_and_point' @([string]$basePlane.Name, [string]$pointReferenceName)
 }
 
 Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
