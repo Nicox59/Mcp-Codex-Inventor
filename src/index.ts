@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { getDefaultMultimodalModel, getMultimodalProvider } from "./openai.js";
-import { addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPlanePlanePoint, createInventorWorkPlaneThreePoints, createInventorWorkPlaneTwoPlanes, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventorActiveDocument, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorDocuments, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
+import { activateInventorAddIn, addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPlanePlanePoint, createInventorWorkPlaneThreePoints, createInventorWorkPlaneTwoPlanes, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, executeInventorCommand, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, importInventorMeshFile, inspectDesktopWindow, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventor3dFinditUiPage, inspectInventorActiveDocument, invokeDesktopElement, invokeInventor3dFinditUiAction, listDesktopWindows, listInventorAddIns, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorControlDefinitions, listInventorDocuments, listInventorMeshFeatureSets, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, listInventor3dFinditUiResults, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventor3dFinditUiResult, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, searchInventor3dFinditUi, setDesktopElementValue, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
 const defaultMultimodalProvider = getMultimodalProvider();
 const defaultMultimodalModel = getDefaultMultimodalModel(defaultMultimodalProvider);
 const vector3Schema = z.tuple([z.number(), z.number(), z.number()]);
@@ -18,6 +18,141 @@ const inventorDocumentSummarySchema = z.object({
     dirty: z.boolean(),
     readOnly: z.boolean(),
 });
+const inventorBoxSummarySchema = z.object({
+    minPointCm: vector3Schema,
+    maxPointCm: vector3Schema,
+});
+const inventorApplicationAddInSchema = z.object({
+    displayName: z.string().nullable(),
+    description: z.string().nullable(),
+    classId: z.string().nullable(),
+    clientId: z.string().nullable(),
+    addInType: z.number().nullable(),
+    activated: z.boolean(),
+    loadAutomatically: z.boolean().nullable(),
+    userUnloadable: z.boolean().nullable(),
+    isTranslator: z.boolean(),
+    supportsOpen: z.boolean().nullable(),
+    supportsSaveCopyAs: z.boolean().nullable(),
+    supportsOpenInto: z.string().nullable(),
+    supportsImportInto: z.string().nullable(),
+});
+const inventorControlDefinitionSchema = z.object({
+    displayName: z.string().nullable(),
+    internalName: z.string().nullable(),
+    description: z.string().nullable(),
+    clientId: z.string().nullable(),
+    builtIn: z.boolean(),
+    enabled: z.boolean(),
+    classification: z.number().nullable(),
+});
+const inventorMeshFeatureSetSchema = z.object({
+    index: z.number(),
+    name: z.string().nullable(),
+    entityCount: z.number(),
+    visible: z.boolean(),
+    suppressed: z.boolean(),
+    healthStatusCode: z.number().nullable(),
+    rangeBox: inventorBoxSummarySchema.nullable(),
+});
+const desktopUiRectangleSchema = z.object({
+    x: z.number(),
+    y: z.number(),
+    width: z.number(),
+    height: z.number(),
+});
+const desktopUiWindowSchema = z.object({
+    title: z.string().nullable(),
+    className: z.string().nullable(),
+    automationId: z.string().nullable(),
+    processId: z.number(),
+    processName: z.string().nullable(),
+    nativeWindowHandle: z.number().nullable(),
+    controlType: z.string().nullable(),
+    isEnabled: z.boolean(),
+    isOffscreen: z.boolean(),
+    boundingRectangle: desktopUiRectangleSchema.nullable(),
+});
+const desktopUiElementSchema = z.object({
+    index: z.number(),
+    name: z.string().nullable(),
+    automationId: z.string().nullable(),
+    className: z.string().nullable(),
+    controlType: z.string().nullable(),
+    processId: z.number(),
+    processName: z.string().nullable(),
+    nativeWindowHandle: z.number().nullable(),
+    isEnabled: z.boolean(),
+    isOffscreen: z.boolean(),
+    boundingRectangle: desktopUiRectangleSchema.nullable(),
+    canInvoke: z.boolean(),
+    canSetValue: z.boolean(),
+    value: z.string().nullable(),
+});
+const inventor3dFinditUiResultSchema = z.object({
+    uiElementIndex: z.number(),
+    title: z.string(),
+    className: z.string().nullable(),
+    controlType: z.string().nullable(),
+});
+const inventor3dFinditUiSpecSchema = z.object({
+    label: z.string(),
+    value: z.string(),
+    labelUiElementIndex: z.number(),
+    valueUiElementIndex: z.number(),
+    visible: z.boolean(),
+});
+const inventor3dFinditUiLinkSchema = z.object({
+    uiElementIndex: z.number(),
+    title: z.string(),
+    url: z.string().nullable(),
+    className: z.string().nullable(),
+    controlType: z.string().nullable(),
+    visible: z.boolean(),
+});
+const inventor3dFinditUiActionSchema = z.object({
+    uiElementIndex: z.number(),
+    label: z.string().nullable(),
+    actionKind: z.enum(["download", "send_to_cad", "login", "open", "unknown"]),
+    className: z.string().nullable(),
+    controlType: z.string().nullable(),
+    value: z.string().nullable(),
+    enabled: z.boolean(),
+    visible: z.boolean(),
+});
+const inventor3dFinditUiPageSchema = z.object({
+    window: desktopUiWindowSchema,
+    pageTitle: z.string().nullable(),
+    pageUrl: z.string().nullable(),
+    loginRequired: z.boolean(),
+    specs: z.array(inventor3dFinditUiSpecSchema),
+    referenceLinks: z.array(inventor3dFinditUiLinkSchema),
+    visibleActions: z.array(inventor3dFinditUiActionSchema),
+});
+const inventor3dFinditSelectedResultSchema = inventor3dFinditUiResultSchema.extend({
+    resultNumber: z.number().int().positive(),
+});
+const inventor3dFinditReferenceFlowSchema = z.object({
+    query: z.string(),
+    window: desktopUiWindowSchema,
+    resultSummary: z.string().nullable(),
+    results: z.array(inventor3dFinditUiResultSchema),
+    selectedResult: inventor3dFinditSelectedResultSchema.nullable(),
+    page: inventor3dFinditUiPageSchema.nullable(),
+});
+const inventor3dFinditSendToCadSchema = z.object({
+    selectedAction: inventor3dFinditUiActionSchema,
+    pageBefore: inventor3dFinditUiPageSchema,
+    pageAfter: inventor3dFinditUiPageSchema.nullable(),
+});
+const inventor3dFinditStatusSchema = z.object({
+    addIn: inventorApplicationAddInSchema,
+    commands: z.array(inventorControlDefinitionSchema),
+});
+type Inventor3dFinditUiResult = z.infer<typeof inventor3dFinditUiResultSchema>;
+type Inventor3dFinditUiAction = z.infer<typeof inventor3dFinditUiActionSchema>;
+type Inventor3dFinditUiPage = z.infer<typeof inventor3dFinditUiPageSchema>;
+type Inventor3dFinditSelectedResult = z.infer<typeof inventor3dFinditSelectedResultSchema>;
 const inventorUserParameterSchema = z.object({
     name: z.string(),
     expression: z.string(),
@@ -784,6 +919,218 @@ function describeInventorDocumentAction(action: string) {
             return "Documento creado";
     }
 }
+const INVENTOR_3DFINDIT_CLIENT_ID = "{357305CF-EEF0-43AA-8383-B71AE33F4280}";
+const INVENTOR_3DFINDIT_COMMANDS = {
+    open: "PSOL:CustomUI:CMD:0",
+    replace: "PSOL:CustomUI:CMD:1",
+    geosearch: "PSOL:CustomUI:CMD:2",
+    support: "PSOL:CustomUI:CMD:3",
+    info: "PSOL:CustomUI:CMD:4",
+} as const;
+async function getInventor3dFinditStatus() {
+    const [{ result: addInResult }, { result: commandResult }] = await Promise.all([
+        listInventorAddIns({ search: "3Dfindit", limit: 10 }),
+        listInventorControlDefinitions({ clientId: INVENTOR_3DFINDIT_CLIENT_ID, limit: 50 }),
+    ]);
+    const addIn = addInResult.addIns.find((entry) => entry.classId === INVENTOR_3DFINDIT_CLIENT_ID || entry.clientId === INVENTOR_3DFINDIT_CLIENT_ID);
+    if (!addIn) {
+        throw new Error("No encontre el add-in 3Dfindit en la sesion actual de Inventor.");
+    }
+    return {
+        addIn,
+        commands: commandResult.commands,
+    };
+}
+async function executeInventor3dFinditCommand(internalName: string) {
+    return executeInventorCommand({
+        internalName,
+        synchronous: false,
+        addInClassId: INVENTOR_3DFINDIT_CLIENT_ID,
+    });
+}
+function sleep(ms: number) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+async function ensureInventor3dFinditWindow(timeoutMs = 15000) {
+    const existing = await listDesktopWindows({
+        processName: "pdllhost",
+        search: "3Dfindit",
+        limit: 10,
+    });
+    if (existing.result.windows.some((window) => window.title === "3Dfindit")) {
+        return existing.result.windows;
+    }
+    await executeInventor3dFinditCommand(INVENTOR_3DFINDIT_COMMANDS.open);
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        await sleep(500);
+        const current = await listDesktopWindows({
+            processName: "pdllhost",
+            search: "3Dfindit",
+            limit: 10,
+        });
+        if (current.result.windows.some((window) => window.title === "3Dfindit")) {
+            return current.result.windows;
+        }
+    }
+    throw new Error("No pude abrir la ventana de 3Dfindit automaticamente.");
+}
+async function inspectInventor3dFinditUiPageWithRetry(input?: {
+    includeOffscreenSpecs?: boolean;
+    includeOffscreenActions?: boolean;
+    maxSpecs?: number;
+    maxLinks?: number;
+    maxActions?: number;
+}, attempts = 6, delayMs = 800): Promise<Inventor3dFinditUiPage> {
+    let lastPage: Inventor3dFinditUiPage | null = null;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+        const { result } = await inspectInventor3dFinditUiPage(input);
+        lastPage = result;
+        const hasUsefulContent = result.loginRequired ||
+            result.specs.length > 0 ||
+            result.referenceLinks.length > 0 ||
+            result.visibleActions.length > 0 ||
+            result.pageTitle !== null ||
+            result.pageUrl !== null;
+        if (hasUsefulContent) {
+            return result;
+        }
+        if (attempt < attempts - 1) {
+            await sleep(delayMs);
+        }
+    }
+    if (lastPage) {
+        return lastPage;
+    }
+    throw new Error("No pude leer la ficha actual de 3Dfindit.");
+}
+async function searchInventor3dFinditUiWithRetry(query: string, attempts = 8, delayMs = 900) {
+    let lastError: unknown = null;
+    let lastResult: Awaited<ReturnType<typeof searchInventor3dFinditUi>>["result"] | null = null;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+        try {
+            const { result } = await searchInventor3dFinditUi(query);
+            lastResult = result;
+            if (result.resultSummary !== null || result.results.length > 0) {
+                return result;
+            }
+            if (attempt < attempts - 1) {
+                await sleep(delayMs);
+                try {
+                    const { result: followUp } = await listInventor3dFinditUiResults();
+                    if (followUp.resultSummary !== null || followUp.results.length > 0) {
+                        return {
+                            query,
+                            window: result.window,
+                            resultSummary: followUp.resultSummary,
+                            results: followUp.results,
+                        };
+                    }
+                }
+                catch (error) {
+                    lastError = error;
+                }
+            }
+        }
+        catch (error) {
+            lastError = error;
+        }
+        if (attempt < attempts - 1) {
+            await sleep(delayMs);
+        }
+    }
+    if (lastResult) {
+        return lastResult;
+    }
+    throw lastError instanceof Error ? lastError : new Error("No pude ejecutar la busqueda en la interfaz de 3Dfindit.");
+}
+function selectInventor3dFinditSearchResult(results: Inventor3dFinditUiResult[], input: {
+    resultNumber?: number;
+    uiElementIndex?: number;
+}): Inventor3dFinditSelectedResult {
+    if (results.length === 0) {
+        throw new Error("3Dfindit no devolvio resultados visibles para esa busqueda.");
+    }
+    if (typeof input.uiElementIndex === "number") {
+        const matchedIndex = results.findIndex((entry) => entry.uiElementIndex === input.uiElementIndex);
+        if (matchedIndex === -1) {
+            throw new Error("El uiElementIndex indicado no pertenece a los resultados visibles actuales de 3Dfindit.");
+        }
+        const matched = results[matchedIndex];
+        return {
+            ...matched,
+            resultNumber: matchedIndex + 1,
+        };
+    }
+    const resultNumber = input.resultNumber ?? 1;
+    const selected = results[resultNumber - 1];
+    if (!selected) {
+        throw new Error(`Solo hay ${results.length} resultados visibles y pediste el numero ${resultNumber}.`);
+    }
+    return {
+        ...selected,
+        resultNumber,
+    };
+}
+async function openInventor3dFinditSelectedResult(selectedResult: Inventor3dFinditSelectedResult) {
+    try {
+        await invokeDesktopElement({
+            title: "3Dfindit",
+            processName: "pdllhost",
+            name: selectedResult.title,
+            className: "gridCardBody",
+            controlType: "ControlType.Hyperlink",
+            visibleOnly: true,
+            action: "invoke",
+        });
+        return;
+    }
+    catch {
+        await openInventor3dFinditUiResult(selectedResult.uiElementIndex);
+    }
+}
+function selectInventor3dFinditCadAction(page: Inventor3dFinditUiPage, input?: {
+    uiElementIndex?: number;
+    preferredLabel?: string;
+    fallbackToDownload?: boolean;
+}): Inventor3dFinditUiAction {
+    const visibleEnabledActions = page.visibleActions.filter((action) => action.visible && action.enabled);
+    const allowedKinds = input?.fallbackToDownload ? ["send_to_cad", "download"] : ["send_to_cad"];
+    const candidates = visibleEnabledActions.filter((action) => allowedKinds.includes(action.actionKind));
+    if (typeof input?.uiElementIndex === "number") {
+        const selected = candidates.find((action) => action.uiElementIndex === input.uiElementIndex);
+        if (!selected) {
+            throw new Error("El uiElementIndex indicado no corresponde a una accion visible de CAD/descarga en la ficha actual.");
+        }
+        return selected;
+    }
+    if (typeof input?.preferredLabel === "string" && input.preferredLabel.trim() !== "") {
+        const preferredLabel = input.preferredLabel.trim();
+        const exact = candidates.find((action) => typeof action.label === "string" && action.label.localeCompare(preferredLabel, undefined, { sensitivity: "accent" }) === 0);
+        if (exact) {
+            return exact;
+        }
+        const partial = candidates.find((action) => typeof action.label === "string" && action.label.toLowerCase().includes(preferredLabel.toLowerCase()));
+        if (partial) {
+            return partial;
+        }
+        throw new Error(`No encontre una accion visible con la etiqueta "${preferredLabel}" en la ficha actual.`);
+    }
+    const sendToCad = candidates.find((action) => action.actionKind === "send_to_cad");
+    if (sendToCad) {
+        return sendToCad;
+    }
+    if (input?.fallbackToDownload) {
+        const download = candidates.find((action) => action.actionKind === "download");
+        if (download) {
+            return download;
+        }
+    }
+    if (page.loginRequired) {
+        throw new Error("La ficha actual pide login antes de enviar o descargar el modelo desde 3Dfindit.");
+    }
+    throw new Error("No encontre una accion visible de envio a CAD en la ficha actual.");
+}
 server.registerTool("ping", {
     title: "Ping",
     description: "Verifica que el servidor MCP esta vivo y responde.",
@@ -855,6 +1202,665 @@ server.registerTool("inventor_list_documents", {
                 text: result.documents.length === 0
                     ? "No hay documentos abiertos."
                     : result.documents.map((doc) => `${doc.name} (${doc.documentTypeName})`).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_3dfindit_status", {
+    title: "Inventor 3Dfindit Status",
+    description: "Verifica si el add-in 3Dfindit esta cargado en Inventor y lista los comandos expuestos por la integracion.",
+    outputSchema: inventor3dFinditStatusSchema,
+}, async () => {
+    const structuredContent = await getInventor3dFinditStatus();
+    return {
+        content: [
+            {
+                type: "text",
+                text: [
+                    `Add-in: ${structuredContent.addIn.displayName ?? "3Dfindit"}`,
+                    `Activo: ${structuredContent.addIn.activated}`,
+                    `Comandos: ${structuredContent.commands.length}`,
+                ].join("\n"),
+            },
+        ],
+        structuredContent,
+    };
+});
+server.registerTool("inventor_3dfindit_open", {
+    title: "Inventor 3Dfindit Open",
+    description: "Abre la integracion principal de 3Dfindit en Inventor para buscar modelos y piezas comerciales.",
+    outputSchema: {
+        command: inventorControlDefinitionSchema,
+        activeDocument: inventorDocumentSummarySchema.nullable(),
+    },
+}, async () => {
+    const { result } = await executeInventor3dFinditCommand(INVENTOR_3DFINDIT_COMMANDS.open);
+    return {
+        content: [
+            {
+                type: "text",
+                text: "Integracion 3Dfindit abierta.",
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_3dfindit_replace", {
+    title: "Inventor 3Dfindit Replace",
+    description: "Abre el flujo de 3Dfindit para reemplazar la pieza seleccionada por otra pieza de biblioteca.",
+    outputSchema: {
+        command: inventorControlDefinitionSchema,
+        activeDocument: inventorDocumentSummarySchema.nullable(),
+    },
+}, async () => {
+    const { result } = await executeInventor3dFinditCommand(INVENTOR_3DFINDIT_COMMANDS.replace);
+    return {
+        content: [
+            {
+                type: "text",
+                text: "Flujo de reemplazo 3Dfindit lanzado.",
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_3dfindit_geosearch", {
+    title: "Inventor 3Dfindit Geosearch",
+    description: "Lanza la busqueda geometrica de 3Dfindit usando la pieza o ensamblaje activo como referencia.",
+    outputSchema: {
+        command: inventorControlDefinitionSchema,
+        activeDocument: inventorDocumentSummarySchema.nullable(),
+    },
+}, async () => {
+    const { result } = await executeInventor3dFinditCommand(INVENTOR_3DFINDIT_COMMANDS.geosearch);
+    return {
+        content: [
+            {
+                type: "text",
+                text: "Busqueda geometrica 3Dfindit lanzada.",
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_3dfindit_support", {
+    title: "Inventor 3Dfindit Support",
+    description: "Abre la pantalla de soporte e informacion del sistema de 3Dfindit.",
+    outputSchema: {
+        command: inventorControlDefinitionSchema,
+        activeDocument: inventorDocumentSummarySchema.nullable(),
+    },
+}, async () => {
+    const { result } = await executeInventor3dFinditCommand(INVENTOR_3DFINDIT_COMMANDS.support);
+    return {
+        content: [
+            {
+                type: "text",
+                text: "Pantalla de soporte 3Dfindit abierta.",
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_3dfindit_info", {
+    title: "Inventor 3Dfindit Info",
+    description: "Abre la informacion de la interfaz 3Dfindit cargada en Inventor.",
+    outputSchema: {
+        command: inventorControlDefinitionSchema,
+        activeDocument: inventorDocumentSummarySchema.nullable(),
+    },
+}, async () => {
+    const { result } = await executeInventor3dFinditCommand(INVENTOR_3DFINDIT_COMMANDS.info);
+    return {
+        content: [
+            {
+                type: "text",
+                text: "Informacion de 3Dfindit abierta.",
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("desktop_list_windows", {
+    title: "Desktop List Windows",
+    description: "Lista ventanas de escritorio visibles a traves de Windows UI Automation. Util para operar interfaces externas como 3Dfindit.",
+    inputSchema: {
+        search: z.string().optional(),
+        processName: z.string().optional(),
+        limit: z.number().int().positive().max(500).default(100),
+    },
+    outputSchema: {
+        windows: z.array(desktopUiWindowSchema),
+    },
+}, async ({ search, processName, limit = 100 }) => {
+    const { result } = await listDesktopWindows({
+        search,
+        processName,
+        limit,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.windows.length === 0
+                    ? "No se encontraron ventanas para ese filtro."
+                    : result.windows
+                        .map((window) => `${window.title ?? "(sin titulo)"}${window.processName ? ` [${window.processName}]` : ""}`)
+                        .join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("desktop_inspect_window", {
+    title: "Desktop Inspect Window",
+    description: "Inspecciona controles de una ventana mediante Windows UI Automation para identificar campos, botones y enlaces operables.",
+    inputSchema: {
+        title: z.string().optional(),
+        processName: z.string().optional(),
+        nativeWindowHandle: z.number().int().nonnegative().optional(),
+        search: z.string().optional(),
+        limit: z.number().int().positive().max(1000).default(200),
+    },
+    outputSchema: {
+        window: desktopUiWindowSchema,
+        elements: z.array(desktopUiElementSchema),
+    },
+}, async ({ title, processName, nativeWindowHandle, search, limit = 200 }) => {
+    const { result } = await inspectDesktopWindow({
+        title,
+        processName,
+        nativeWindowHandle,
+        search,
+        limit,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Ventana: ${result.window.title ?? "(sin titulo)"}\nElementos: ${result.elements.length}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("desktop_set_element_value", {
+    title: "Desktop Set Element Value",
+    description: "Escribe texto en un control de escritorio que soporte ValuePattern. Sirve para llenar cajas de busqueda o formularios.",
+    inputSchema: {
+        title: z.string().optional(),
+        processName: z.string().optional(),
+        nativeWindowHandle: z.number().int().nonnegative().optional(),
+        elementIndex: z.number().int().nonnegative().optional(),
+        automationId: z.string().optional(),
+        name: z.string().optional(),
+        className: z.string().optional(),
+        controlType: z.string().optional(),
+        visibleOnly: z.boolean().default(true),
+        value: z.string().min(1),
+        submitWithEnter: z.boolean().default(false),
+    },
+    outputSchema: {
+        window: desktopUiWindowSchema,
+        element: desktopUiElementSchema,
+        value: z.string(),
+    },
+}, async ({ title, processName, nativeWindowHandle, elementIndex, automationId, name, className, controlType, visibleOnly = true, value, submitWithEnter = false, }) => {
+    const { result } = await setDesktopElementValue({
+        title,
+        processName,
+        nativeWindowHandle,
+        elementIndex,
+        automationId,
+        name,
+        className,
+        controlType,
+        visibleOnly,
+        value,
+        submitWithEnter,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Valor escrito en ${result.element.name ?? result.element.automationId ?? result.element.className ?? "control"}.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("desktop_invoke_element", {
+    title: "Desktop Invoke Element",
+    description: "Invoca o enfoca un control de escritorio. Permite pulsar botones, enlaces y otros controles accesibles via UI Automation.",
+    inputSchema: {
+        title: z.string().optional(),
+        processName: z.string().optional(),
+        nativeWindowHandle: z.number().int().nonnegative().optional(),
+        elementIndex: z.number().int().nonnegative().optional(),
+        automationId: z.string().optional(),
+        name: z.string().optional(),
+        className: z.string().optional(),
+        controlType: z.string().optional(),
+        visibleOnly: z.boolean().default(true),
+        action: z.enum(["invoke", "focus", "select", "toggle", "expand", "collapse"]).default("invoke"),
+    },
+    outputSchema: {
+        window: desktopUiWindowSchema,
+        element: desktopUiElementSchema,
+        action: z.string(),
+    },
+}, async ({ title, processName, nativeWindowHandle, elementIndex, automationId, name, className, controlType, visibleOnly = true, action = "invoke", }) => {
+    const { result } = await invokeDesktopElement({
+        title,
+        processName,
+        nativeWindowHandle,
+        elementIndex,
+        automationId,
+        name,
+        className,
+        controlType,
+        visibleOnly,
+        action,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Accion ${result.action} ejecutada sobre ${result.element.name ?? result.element.automationId ?? result.element.className ?? "control"}.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_3dfindit_search_ui", {
+    title: "Inventor 3Dfindit Search UI",
+    description: "Abre 3Dfindit, escribe un texto en la caja de busqueda y dispara la busqueda desde la interfaz.",
+    inputSchema: {
+        query: z.string().min(1),
+    },
+    outputSchema: {
+        query: z.string(),
+        window: desktopUiWindowSchema,
+        resultSummary: z.string().nullable(),
+        results: z.array(inventor3dFinditUiResultSchema),
+    },
+}, async ({ query }) => {
+    await ensureInventor3dFinditWindow();
+    const result = await searchInventor3dFinditUiWithRetry(query);
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.resultSummary
+                    ? `${result.resultSummary}\nPrimeros resultados:\n${result.results.map((entry, index) => `${index + 1}. ${entry.title}`).join("\n")}`
+                    : `Busqueda lanzada para "${result.query}". Resultados visibles: ${result.results.length}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_3dfindit_list_ui_results", {
+    title: "Inventor 3Dfindit List UI Results",
+    description: "Lee los resultados visibles en la ventana actual de 3Dfindit usando UI Automation.",
+    outputSchema: {
+        window: desktopUiWindowSchema,
+        resultSummary: z.string().nullable(),
+        results: z.array(inventor3dFinditUiResultSchema),
+    },
+}, async () => {
+    const { result } = await listInventor3dFinditUiResults();
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.resultSummary
+                    ? `${result.resultSummary}\n${result.results.map((entry, index) => `${index + 1}. ${entry.title}`).join("\n")}`
+                    : result.results.map((entry, index) => `${index + 1}. ${entry.title}`).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_3dfindit_open_ui_result", {
+    title: "Inventor 3Dfindit Open UI Result",
+    description: "Abre un resultado visible de 3Dfindit por su uiElementIndex obtenido desde inventor_3dfindit_list_ui_results.",
+    inputSchema: {
+        uiElementIndex: z.number().int().nonnegative(),
+    },
+    outputSchema: {
+        window: desktopUiWindowSchema,
+        element: desktopUiElementSchema,
+    },
+}, async ({ uiElementIndex }) => {
+    const { result } = await openInventor3dFinditUiResult(uiElementIndex);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Resultado abierto: ${result.element.name ?? result.element.className ?? uiElementIndex}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_3dfindit_find_reference", {
+    title: "Inventor 3Dfindit Find Reference",
+    description: "Busca una referencia en 3Dfindit, abre el resultado elegido y devuelve la ficha visible con medidas, referencias y acciones.",
+    inputSchema: {
+        query: z.string().min(1),
+        resultNumber: z.number().int().positive().max(12).default(1),
+        uiElementIndex: z.number().int().nonnegative().optional(),
+        includeOffscreenSpecs: z.boolean().default(true),
+        includeOffscreenActions: z.boolean().default(true),
+        maxSpecs: z.number().int().positive().max(200).default(40),
+        maxLinks: z.number().int().positive().max(100).default(20),
+        maxActions: z.number().int().positive().max(100).default(20),
+    },
+    outputSchema: inventor3dFinditReferenceFlowSchema,
+}, async ({ query, resultNumber = 1, uiElementIndex, includeOffscreenSpecs = true, includeOffscreenActions = true, maxSpecs = 40, maxLinks = 20, maxActions = 20, }) => {
+    await ensureInventor3dFinditWindow();
+    const searchResult = await searchInventor3dFinditUiWithRetry(query);
+    const selectedResult = selectInventor3dFinditSearchResult(searchResult.results, {
+        resultNumber,
+        uiElementIndex,
+    });
+    await openInventor3dFinditSelectedResult(selectedResult);
+    await sleep(1800);
+    const page = await inspectInventor3dFinditUiPageWithRetry({
+        includeOffscreenSpecs,
+        includeOffscreenActions,
+        maxSpecs,
+        maxLinks,
+        maxActions,
+    });
+    const structuredContent = {
+        query,
+        window: searchResult.window,
+        resultSummary: searchResult.resultSummary,
+        results: searchResult.results,
+        selectedResult,
+        page,
+    };
+    const specLines = page.specs.slice(0, 10).map((entry) => `${entry.label}: ${entry.value}`);
+    const actionLines = page.visibleActions.slice(0, 6).map((entry) => `${entry.label ?? entry.uiElementIndex} [${entry.actionKind}]`);
+    const textParts = [
+        searchResult.resultSummary ?? `Resultados visibles: ${searchResult.results.length}`,
+        `Referencia elegida: ${selectedResult.resultNumber}. ${selectedResult.title}`,
+        page.pageTitle ? `Ficha: ${page.pageTitle}` : null,
+        specLines.length > 0 ? `Datos:\n${specLines.join("\n")}` : "No se detectaron datos estructurados en la ficha actual.",
+        actionLines.length > 0 ? `Acciones:\n${actionLines.join("\n")}` : null,
+        page.loginRequired ? "La ficha actual requiere login para algunas acciones de CAD/descarga." : null,
+    ].filter((value) => value !== null);
+    return {
+        content: [
+            {
+                type: "text",
+                text: textParts.join("\n\n"),
+            },
+        ],
+        structuredContent,
+    };
+});
+server.registerTool("inventor_3dfindit_inspect_ui_page", {
+    title: "Inventor 3Dfindit Inspect UI Page",
+    description: "Lee la ficha visible actual de 3Dfindit para extraer medidas, referencias y acciones operables como CAD o login.",
+    inputSchema: {
+        includeOffscreenSpecs: z.boolean().default(true),
+        includeOffscreenActions: z.boolean().default(false),
+        maxSpecs: z.number().int().positive().max(200).default(40),
+        maxLinks: z.number().int().positive().max(100).default(20),
+        maxActions: z.number().int().positive().max(100).default(20),
+    },
+    outputSchema: inventor3dFinditUiPageSchema,
+}, async ({ includeOffscreenSpecs = true, includeOffscreenActions = false, maxSpecs = 40, maxLinks = 20, maxActions = 20, }) => {
+    await ensureInventor3dFinditWindow();
+    const { result } = await inspectInventor3dFinditUiPage({
+        includeOffscreenSpecs,
+        includeOffscreenActions,
+        maxSpecs,
+        maxLinks,
+        maxActions,
+    });
+    const specLines = result.specs.slice(0, 12).map((entry) => `${entry.label}: ${entry.value}`);
+    const actionLines = result.visibleActions.slice(0, 12).map((entry) => `${entry.uiElementIndex}: ${entry.label ?? "(sin etiqueta)"} [${entry.actionKind}]`);
+    const textParts = [
+        result.pageTitle ? `Ficha: ${result.pageTitle}` : "Ficha de 3Dfindit inspeccionada.",
+        result.pageUrl ?? null,
+        result.loginRequired ? "La pagina actual requiere login para continuar con algunas acciones." : null,
+        specLines.length > 0 ? `Datos:\n${specLines.join("\n")}` : "No se detectaron filas de medidas o referencias en la tabla visible.",
+        actionLines.length > 0 ? `Acciones:\n${actionLines.join("\n")}` : "No se detectaron acciones visibles operables.",
+    ].filter((value) => value !== null);
+    return {
+        content: [
+            {
+                type: "text",
+                text: textParts.join("\n\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_3dfindit_invoke_ui_action", {
+    title: "Inventor 3Dfindit Invoke UI Action",
+    description: "Dispara una accion visible de la pagina actual de 3Dfindit, como CAD, Send to CAD o un paso de login.",
+    inputSchema: {
+        uiElementIndex: z.number().int().nonnegative().optional(),
+        label: z.string().optional(),
+        actionKind: z.enum(["download", "send_to_cad", "login", "open"]).optional(),
+        visibleOnly: z.boolean().default(true),
+    },
+    outputSchema: {
+        window: desktopUiWindowSchema,
+        action: inventor3dFinditUiActionSchema,
+    },
+}, async ({ uiElementIndex, label, actionKind, visibleOnly = true }) => {
+    if (typeof uiElementIndex !== "number" && typeof label !== "string" && typeof actionKind !== "string") {
+        throw new Error("Debes indicar uiElementIndex, label o actionKind.");
+    }
+    await ensureInventor3dFinditWindow();
+    const { result } = await invokeInventor3dFinditUiAction({
+        uiElementIndex,
+        label,
+        actionKind,
+        visibleOnly,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Accion ejecutada: ${result.action.label ?? result.action.uiElementIndex} [${result.action.actionKind}].`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_3dfindit_send_current_reference_to_cad", {
+    title: "Inventor 3Dfindit Send Current Reference To CAD",
+    description: "En la ficha actual de 3Dfindit elige la mejor accion visible de envio a CAD y la ejecuta. Opcionalmente puede caer a descarga si no hay envio directo.",
+    inputSchema: {
+        uiElementIndex: z.number().int().nonnegative().optional(),
+        preferredLabel: z.string().optional(),
+        fallbackToDownload: z.boolean().default(false),
+    },
+    outputSchema: inventor3dFinditSendToCadSchema,
+}, async ({ uiElementIndex, preferredLabel, fallbackToDownload = false }) => {
+    await ensureInventor3dFinditWindow();
+    const pageBefore = await inspectInventor3dFinditUiPageWithRetry({
+        includeOffscreenSpecs: false,
+        includeOffscreenActions: false,
+        maxSpecs: 20,
+        maxLinks: 20,
+        maxActions: 30,
+    });
+    const selectedAction = selectInventor3dFinditCadAction(pageBefore, {
+        uiElementIndex,
+        preferredLabel,
+        fallbackToDownload,
+    });
+    await invokeInventor3dFinditUiAction({
+        uiElementIndex: selectedAction.uiElementIndex,
+        visibleOnly: true,
+    });
+    await sleep(1800);
+    let pageAfter = null;
+    try {
+        pageAfter = await inspectInventor3dFinditUiPageWithRetry({
+            includeOffscreenSpecs: false,
+            includeOffscreenActions: false,
+            maxSpecs: 20,
+            maxLinks: 20,
+            maxActions: 30,
+        }, 4, 700);
+    }
+    catch (error) {
+        pageAfter = null;
+    }
+    const structuredContent = {
+        selectedAction,
+        pageBefore,
+        pageAfter,
+    };
+    const pageAfterText = pageAfter?.loginRequired
+        ? "Despues de la accion, 3Dfindit quedo en una pantalla que requiere login."
+        : pageAfter?.pageTitle
+            ? `Despues de la accion, la ficha visible es: ${pageAfter.pageTitle}`
+            : null;
+    return {
+        content: [
+            {
+                type: "text",
+                text: [
+                    `Accion ejecutada: ${selectedAction.label ?? selectedAction.uiElementIndex} [${selectedAction.actionKind}]`,
+                    pageAfterText,
+                ].filter((value) => value !== null).join("\n\n"),
+            },
+        ],
+        structuredContent,
+    };
+});
+server.registerTool("inventor_list_addins", {
+    title: "Inventor List Add-Ins",
+    description: "Lista los add-ins instalados en Inventor para detectar extensiones como Mesh Enabler o 3Dfindit.",
+    inputSchema: {
+        search: z.string().optional(),
+        activatedOnly: z.boolean().default(false),
+        translatorsOnly: z.boolean().default(false),
+        limit: z.number().int().positive().max(500).default(100),
+    },
+    outputSchema: {
+        addIns: z.array(inventorApplicationAddInSchema),
+    },
+}, async ({ search, activatedOnly = false, translatorsOnly = false, limit = 100 }) => {
+    const { result } = await listInventorAddIns({
+        search,
+        activatedOnly,
+        translatorsOnly,
+        limit,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.addIns.length === 0
+                    ? "No se encontraron add-ins para ese filtro."
+                    : result.addIns
+                        .map((addIn) => `${addIn.displayName ?? addIn.classId ?? "(sin nombre)"}${addIn.activated ? " [activo]" : ""}`)
+                        .join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_activate_addin", {
+    title: "Inventor Activate Add-In",
+    description: "Activa un add-in de Inventor por classId/clientId o por nombre visible.",
+    inputSchema: {
+        classId: z.string().optional(),
+        displayName: z.string().optional(),
+    },
+    outputSchema: {
+        addIn: inventorApplicationAddInSchema,
+    },
+}, async ({ classId, displayName }) => {
+    const { result } = await activateInventorAddIn({
+        classId,
+        displayName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Add-in activo: ${result.addIn.displayName ?? result.addIn.classId ?? "(sin nombre)"}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_commands", {
+    title: "Inventor List Commands",
+    description: "Lista comandos de Inventor/ControlDefinitions y permite filtrar por add-in, clientId o texto.",
+    inputSchema: {
+        search: z.string().optional(),
+        clientId: z.string().optional(),
+        addInClassId: z.string().optional(),
+        addInDisplayName: z.string().optional(),
+        builtIn: z.boolean().optional(),
+        enabledOnly: z.boolean().default(false),
+        limit: z.number().int().positive().max(1000).default(100),
+    },
+    outputSchema: {
+        commands: z.array(inventorControlDefinitionSchema),
+    },
+}, async ({ search, clientId, addInClassId, addInDisplayName, builtIn, enabledOnly = false, limit = 100, }) => {
+    const { result } = await listInventorControlDefinitions({
+        search,
+        clientId,
+        addInClassId,
+        addInDisplayName,
+        builtIn,
+        enabledOnly,
+        limit,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.commands.length === 0
+                    ? "No se encontraron comandos para ese filtro."
+                    : result.commands
+                        .map((command) => `${command.internalName ?? "(sin internalName)"}${command.displayName ? ` - ${command.displayName}` : ""}`)
+                        .join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_execute_command", {
+    title: "Inventor Execute Command",
+    description: "Ejecuta un comando de Inventor por internalName. Muchos comandos de add-ins dependen del contexto y la seleccion actual.",
+    inputSchema: {
+        internalName: z.string().min(1),
+        synchronous: z.boolean().default(true),
+        addInClassId: z.string().optional(),
+        addInDisplayName: z.string().optional(),
+    },
+    outputSchema: {
+        command: inventorControlDefinitionSchema,
+        activeDocument: inventorDocumentSummarySchema.nullable(),
+    },
+}, async ({ internalName, synchronous = true, addInClassId, addInDisplayName }) => {
+    const { result } = await executeInventorCommand({
+        internalName,
+        synchronous,
+        addInClassId,
+        addInDisplayName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Comando ejecutado: ${result.command.internalName ?? internalName}`,
             },
         ],
         structuredContent: result,
@@ -1121,6 +2127,56 @@ server.registerTool("inventor_open_document", {
             {
                 type: "text",
                 text: `Documento abierto: ${result.document.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_import_mesh_file", {
+    title: "Inventor Import Mesh File",
+    description: "Importa un archivo STL u OBJ como malla en Inventor y devuelve el resumen de los MeshFeatureSets detectados.",
+    inputSchema: {
+        filePath: z.string().min(1),
+    },
+    outputSchema: {
+        sourcePath: z.string(),
+        sourceFormat: z.enum(["stl", "obj"]),
+        document: inventorDocumentSummarySchema,
+        meshFeatureSets: z.array(inventorMeshFeatureSetSchema),
+    },
+}, async ({ filePath }) => {
+    const { result } = await importInventorMeshFile(filePath);
+    inventorTempDocumentIds.add(result.document.documentId);
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.meshFeatureSets.length === 0
+                    ? `Malla importada en ${result.document.name}, sin MeshFeatureSets visibles en el resumen.`
+                    : `Malla importada en ${result.document.name}. Mesh sets: ${result.meshFeatureSets.length}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_mesh_feature_sets", {
+    title: "Inventor List Mesh Feature Sets",
+    description: "Lista los MeshFeatureSets del documento de pieza activo para preparar flujos con add-ins como Mesh Enabler.",
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        meshFeatureSets: z.array(inventorMeshFeatureSetSchema),
+    },
+}, async () => {
+    const { result } = await listInventorMeshFeatureSets();
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.meshFeatureSets.length === 0
+                    ? `El documento ${result.document.name} no tiene MeshFeatureSets.`
+                    : result.meshFeatureSets
+                        .map((meshSet) => `${meshSet.index}. ${meshSet.name ?? "(sin nombre)"} - entidades: ${meshSet.entityCount}`)
+                        .join("\n"),
             },
         ],
         structuredContent: result,
@@ -5592,9 +6648,15 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                             "Si el usuario pide un objeto real, comercial, historico o de estilo reconocible sin suficientes medidas, no inventes dimensiones exactas.",
                             "Antes de modelar un objeto ambiguo, arma una lista minima de dimensiones e interfaces criticas.",
                             "Si faltan medidas criticas, busca fuentes confiables en este orden: fabricante o datasheet, norma tecnica, plano o manual oficial, museo o publicacion especializada, y solo despues referencias secundarias.",
+                            "Cuando necesites referencias de modelo, piezas comerciales o geometria guia, intenta primero add-ons integrados en Inventor como 3Dfindit u otros conectores instalados antes de salir a la web.",
+                            "Si 3Dfindit esta disponible, prefiere inventor_3dfindit_find_reference, inventor_3dfindit_search_ui o inventor_3dfindit_geosearch antes de investigar en la web abierta.",
+                            "Solo pasa a la web si el add-on no devuelve resultados utiles, queda bloqueado por login, no tiene la categoria necesaria o la referencia visible no sirve para el caso.",
                             "Si el usuario ya proporciona un archivo local STEP, IGES o SAT, intenta abrirlo con inventor_open_document antes de reconstruir la geometria desde cero, siempre que Inventor pueda traducirlo.",
                             "No uses fotos sueltas, renders, marketplaces, blogs ni videos de YouTube u otras plataformas como unica base para fijar dimensiones exactas.",
                             "Separa siempre medidas confirmadas de medidas estimadas. Si una medida no confirmada afecta ajuste, interfaz o funcionalidad, deten el modelado o declara el riesgo explicitamente.",
+                            "Si el usuario entrega una malla STL u OBJ para guiar forma, no derives la pieza final solo desde la bounding box, una orientacion supuesta o medidas anatomicas genericas.",
+                            "Antes de remodelar a partir de una malla, importa la malla, captura vistas y compara su silueta con referenceImagePaths o referenceImageUrls usando inventor_multimodal_review_part_3d o inventor_design_with_review.",
+                            "Si la malla no se parece al objetivo, tiene landmarks ambiguos o la revision multimodal marca low referenceFit, detente y reporta que la referencia no es fiable antes de seguir modelando.",
                             "Antes de rehacer un sketch, usa inventor_list_sketches e inventor_inspect_sketch para ver si basta con editarlo.",
                             "Si un sketch auxiliar ya no sirve y no esta referenciado, prefiere inventor_delete_sketch en vez de dejar basura acumulada.",
                             "Si el cambio es geometrico dentro de un boceto, prefiere inventor_add_sketch_entities o inventor_delete_sketch_entities.",
@@ -5669,6 +6731,31 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                         "mcp-codex://inventor/benchmark-prompts"
                     ],
                     referencePolicy: {
+                        meshReferenceWorkflow: [
+                            "import_mesh_first",
+                            "capture_views_or_sections",
+                            "compare_against_user_reference_images",
+                            "stop_if_reference_fit_is_low_or_orientation_is_ambiguous",
+                            "only_then_remodel_clean_geometry"
+                        ],
+                        modelReferenceSearchOrder: [
+                            "inventor_addon_search",
+                            "official_manufacturer_web_or_cad_portal",
+                            "secondary_certified_supplier_portal",
+                            "general_web_research"
+                        ],
+                        addonFirstTools: [
+                            "inventor_3dfindit_find_reference",
+                            "inventor_3dfindit_search_ui",
+                            "inventor_3dfindit_geosearch",
+                            "inventor_list_addins"
+                        ],
+                        addonFallbackConditions: [
+                            "no_visible_results",
+                            "login_blocking_required_action",
+                            "result_not_relevant_or_not_usable",
+                            "addon_not_installed_or_not_active"
+                        ],
                         primaryReferenceSources: [
                             "official_manufacturer_datasheet",
                             "official_manufacturer_cad",
@@ -5727,6 +6814,16 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                                 "STL sirve como referencia visual secundaria, no como base exacta para geometria lisa porque ya viene facetado.",
                                 "Si no hay CAD neutro, usar imagenes ortograficas o sketch_image para reconstruir curvas limpias en sketch.",
                                 "No usar YouTube ni otros videos como fuente primaria de dimensiones o geometria."
+                            ]
+                        },
+                        {
+                            intent: "malla_ai_o_scan_como_guia",
+                            preferReferences: ["referenceImagePaths", "referenceImageUrls", "inventor_import_mesh_file", "inventor_capture_views", "inventor_multimodal_review_part_3d"],
+                            avoid: ["derive_shape_from_bounding_box_only", "generic_web_dimensions_as_primary_shape_driver", "continue_when_reference_fit_is_low"],
+                            notes: [
+                                "Una malla OBJ o STL de IA sirve como guia visual provisional, no como prueba de forma correcta por si sola.",
+                                "Antes de remodelar, valida que la malla importada realmente se parezca al objetivo usando vistas capturadas y referencias visuales del usuario.",
+                                "Si la orientacion o los landmarks de la malla siguen ambiguos, detenerse y reportar la limitacion."
                             ]
                         }
                     ],
@@ -5999,10 +7096,30 @@ server.registerResource("inventor-reference-policy", "mcp-codex://inventor/refer
                             "renders"
                         ]
                     },
+                    meshReferenceWorkflow: [
+                        "Import the mesh first",
+                        "Capture orthographic or section views",
+                        "Compare against user reference images before remodeling",
+                        "Stop if the shape match is weak or the orientation remains ambiguous"
+                    ],
+                    modelReferenceSearchOrder: [
+                        "Inventor add-ons first, especially 3Dfindit or other installed supplier connectors",
+                        "official manufacturer web or CAD portal",
+                        "secondary certified supplier portal",
+                        "general web research"
+                    ],
+                    addonFallbackConditions: [
+                        "no useful visible results",
+                        "blocking login or gated download",
+                        "reference found but not suitable for the requested geometry or use case",
+                        "required add-on missing or inactive"
+                    ],
                     preferredFormats: ["STEP", "IGES", "SAT"],
                     secondaryFormats: ["STL"],
                     disallowedAsPrimaryGeometryOrDimensionalSource: ["YouTube", "video platforms"],
                     notes: [
+                        "Para referencias de modelo o piezas comerciales, primero intenta las integraciones dentro de Inventor antes de buscar en la web.",
+                        "OBJ y STL sirven como guia visual secundaria; el problema suele ser el flujo de validacion de forma, no el formato en si.",
                         "STL puede servir como guia visual secundaria, pero no como base primaria para geometria lisa.",
                         "YouTube sirve para entender movimiento o montaje, no para fijar dimensiones exactas."
                     ]
@@ -6103,6 +7220,12 @@ Estas reglas se aplican a TODAS las operaciones de Inventor en esta sesion.
 - Separa siempre medidas confirmadas de estimadas. Si una estimada afecta ajuste o interfaz, declara el riesgo.
 - Fuentes en orden: fabricante/datasheet > norma tecnica > plano oficial > publicacion especializada.
 - No uses YouTube, renders, marketplaces ni blogs como fuente primaria de dimensiones.
+- Para referencias de modelo o geometria guia, intenta primero add-ons integrados en Inventor como 3Dfindit o conectores equivalentes.
+- Solo pasa a la web si el add-on no encuentra nada util, queda bloqueado por login o devuelve referencias que no sirven para el caso.
+- Si la referencia externa llega como STL, OBJ o malla generada por IA, usala como guia visual de forma, no como fuente primaria de cotas exactas.
+- NO fijes una forma final solo a partir de la bounding box, la orientacion supuesta o medidas anatomicas genericas sacadas de la web.
+- Si el usuario entrega una malla STL/OBJ para guiar forma, primero importa la malla, captura vistas y valida que se parezca al objetivo antes de remodelar.
+- Si la malla no coincide visualmente con la referencia o su orientacion sigue ambigua, detente y reporta el problema en vez de improvisar geometria.
 
 ## 4. Formas organicas y curvas
 - NUNCA aproximes domos, cupulas o blends con cadenas de lineas rectas.

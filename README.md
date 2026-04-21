@@ -6,6 +6,9 @@ Inventor se expone con estas capacidades:
 
 - controla la sesion abierta de Autodesk Inventor
 - abre y crea documentos
+- detecta add-ins instalados, los activa y puede ejecutar comandos por `internalName`
+- expone comandos dedicados de `3Dfindit` para abrir la integracion, lanzar geosearch y reemplazar piezas
+- puede inspeccionar y operar interfaces de escritorio mediante Windows UI Automation
 - crea sketchs 2D parametrizados
 - inspecciona y edita sketchs existentes en el mismo `.ipt`
 - crea work planes, work points y work axes
@@ -34,6 +37,7 @@ Inventor se expone con estas capacidades:
 - crea vistas base en drawings
 - crea projected views
 - lee iProperties y propiedades personalizadas
+- importa `STL`/`OBJ` como malla y resume `MeshFeatureSets`
 - exporta a STEP, STL y PDF
 - guarda el documento activo
 
@@ -90,6 +94,14 @@ Tambien se exponen estos recursos MCP utiles para guiar al agente:
 - `mcp-codex://inventor/reference-policy`
 - `mcp-codex://inventor/benchmark-prompts`
 
+Estrategia recomendada para referencias de modelo:
+
+- primero intenta las integraciones dentro de Inventor, especialmente `3Dfindit`, con `inventor_3dfindit_find_reference`, `inventor_3dfindit_search_ui` o `inventor_3dfindit_geosearch`
+- si el add-in no arroja resultados utiles, queda bloqueado por login o la referencia no sirve, recien entonces pasa a web o a portales del fabricante
+- si la referencia externa termina siendo `STL` u `OBJ`, tratala como guia visual secundaria y no como fuente primaria de cotas exactas
+- si el usuario entrega una malla IA o scan en `STL`/`OBJ`, primero importala, captura vistas y compara contra las imagenes de referencia antes de remodelar
+- no derives la forma final desde la bounding box o desde medidas web genericas si la malla todavia no fue validada visualmente
+
 
 ### `inventor_status`
 
@@ -108,11 +120,105 @@ Devuelve el documento activo actual.
 
 Lista los documentos abiertos en la sesion de Inventor.
 
+### `inventor_list_addins`
+
+Lista los add-ins instalados en Inventor. Sirve para detectar extensiones como `Mesh Enabler`, `3Dfindit`, traductores y otras automatizaciones disponibles en la sesion.
+
+### `inventor_3dfindit_status`
+
+Verifica que `3Dfindit` este cargado en Inventor y lista los comandos expuestos por la integracion.
+
+### `inventor_3dfindit_open`
+
+Abre la integracion principal de `3Dfindit` para buscar piezas y modelos comerciales desde Inventor.
+
+### `inventor_3dfindit_geosearch`
+
+Lanza la busqueda geometrica de `3Dfindit` usando la pieza o ensamblaje activo como referencia.
+
+### `inventor_3dfindit_replace`
+
+Abre el flujo de `3Dfindit` para reemplazar la pieza seleccionada por otra pieza de biblioteca.
+
+### `inventor_3dfindit_support`
+
+Abre la pantalla de soporte e informacion del sistema de `3Dfindit`.
+
+### `inventor_3dfindit_info`
+
+Abre la informacion de la interfaz `3Dfindit` cargada en Inventor.
+
+### `desktop_list_windows`
+
+Lista ventanas visibles del escritorio via Windows UI Automation.
+
+### `desktop_inspect_window`
+
+Inspecciona una ventana y devuelve sus controles accesibles para que el MCP pueda interactuar con interfaces externas.
+
+### `desktop_set_element_value`
+
+Escribe texto en un control accesible del escritorio, por ejemplo una caja de busqueda.
+
+### `desktop_invoke_element`
+
+Invoca o enfoca un control accesible del escritorio, por ejemplo un boton o enlace.
+
+### `inventor_3dfindit_search_ui`
+
+Abre `3Dfindit`, escribe un texto en la caja de busqueda y dispara la busqueda desde la propia interfaz.
+
+### `inventor_3dfindit_list_ui_results`
+
+Lee los resultados visibles de `3Dfindit` desde la WebView embebida.
+
+### `inventor_3dfindit_open_ui_result`
+
+Abre un resultado visible de `3Dfindit` usando el `uiElementIndex` devuelto por `inventor_3dfindit_list_ui_results`.
+
+### `inventor_3dfindit_find_reference`
+
+Busca una referencia en `3Dfindit`, abre el resultado elegido y devuelve la ficha visible con medidas, referencias y acciones de CAD/descarga.
+
+### `inventor_3dfindit_inspect_ui_page`
+
+Lee la ficha visible actual de `3Dfindit` y devuelve la tabla detectada de medidas/datos, enlaces de referencia y acciones visibles como `CAD`, `Send to CAD` o pasos de `login`.
+
+### `inventor_3dfindit_invoke_ui_action`
+
+Dispara una accion visible de la pagina actual de `3Dfindit` usando `uiElementIndex`, `label` o `actionKind`.
+
+### `inventor_3dfindit_send_current_reference_to_cad`
+
+En la ficha actual de `3Dfindit`, selecciona la mejor accion visible de envio a CAD y la ejecuta. Si se habilita, tambien puede caer a una accion de descarga cuando no exista envio directo.
+
+### `inventor_activate_addin`
+
+Activa un add-in por `classId`/`clientId` o por nombre visible.
+
+### `inventor_list_commands`
+
+Lista `ControlDefinitions` de Inventor y de add-ins. Puedes filtrar por `clientId`, por add-in o por texto para descubrir el `internalName` de un comando antes de ejecutarlo.
+
+### `inventor_execute_command`
+
+Ejecuta un comando por `internalName`.
+
+Muchos comandos de add-ins dependen del contexto y de la seleccion actual dentro de Inventor, asi que si un comando aparece deshabilitado primero hay que dejar el documento y la seleccion en el estado correcto.
+
 ### `inventor_open_document`
 
 Abre un archivo existente en Inventor y lo activa.
 
-Si Inventor tiene traductor disponible para el formato, tambien puede servir para abrir referencias locales en `STEP`, `IGES` o `SAT` antes de reconstruir la geometria desde cero.
+Si Inventor tiene traductor disponible para el formato, tambien puede servir para abrir referencias locales en `STEP`, `IGES`, `SAT`, `STL` o `OBJ` antes de reconstruir la geometria desde cero.
+
+### `inventor_import_mesh_file`
+
+Importa un archivo `STL` u `OBJ` como malla y devuelve un resumen de los `MeshFeatureSets` encontrados. Es la via recomendada cuando quieres preparar un flujo con `Mesh Enabler` u otro add-in orientado a mallas.
+
+### `inventor_list_mesh_feature_sets`
+
+Lista los `MeshFeatureSets` del documento de pieza activo para inspeccionar mallas importadas antes de convertirlas o procesarlas.
 
 ### `inventor_ensure_document`
 
@@ -289,6 +395,7 @@ Para referencias externas:
 
 - prefiere `sketch_image`, blueprints, datasheets o CAD neutro `STEP`/`IGES`/`SAT`
 - si ya tienes un archivo local `STEP`/`IGES`/`SAT`, prueba `inventor_open_document` antes de redibujar desde cero
+- si lo que tienes es un `STL` u `OBJ`, usa `inventor_import_mesh_file` y despues inspecciona con `inventor_list_mesh_feature_sets`
 - no uses `STL` como base principal para geometria lisa; sirve solo como referencia visual secundaria porque ya viene facetado
 - no uses YouTube u otras plataformas de video como fuente primaria de geometria o dimensiones
 

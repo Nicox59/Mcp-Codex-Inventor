@@ -19,7 +19,9 @@ const OUTPUT_LIMIT = 12000;
 const INVENTOR_INTEROP_PATH = "C:\\Program Files\\Autodesk\\Inventor 2026\\Bin\\Autodesk.Inventor.Interop.dll";
 const USER_DEFINED_PROPERTY_SET = "{D5CDD505-2E9C-101B-9397-08002B2CF9AE}";
 const STEP_TRANSLATOR_ADDIN = "{90AF7F40-0C01-11D5-8E83-0010B541CD80}";
+const STL_IMPORT_TRANSLATOR_ADDIN = "{81CA7D27-2DBE-4058-8188-9136F85FC859}";
 const STL_TRANSLATOR_ADDIN = "{533E9A98-FC3B-11D4-8E7E-0010B541CD80}";
+const OBJ_IMPORT_TRANSLATOR_ADDIN = "{C420F7E4-98FD-4A57-BC1E-04D1D683EFDF}";
 const PDF_TRANSLATOR_ADDIN = "{0AC6FD96-2F4D-42CE-8BE0-8AEA580399E4}";
 
 export type InventorDocumentType = "part" | "assembly" | "drawing";
@@ -29,6 +31,7 @@ export type InventorFeatureOperation = "join" | "cut" | "intersect" | "new_body"
 export type InventorExtentDirection = "positive" | "negative" | "symmetric";
 export type InventorRevolveAxis = "x" | "y" | "z" | string;
 export type InventorExportFormat = "step" | "stl" | "pdf";
+export type InventorMeshImportFormat = "stl" | "obj";
 export type InventorPatternComputeType = "identical" | "optimized" | "adjust_to_model";
 export type InventorDrawingViewOrientation =
   | "front"
@@ -435,6 +438,141 @@ export type InventorOrientedBoxSummary = {
   lengthOneCm: number;
   lengthTwoCm: number;
   lengthThreeCm: number;
+};
+
+export type InventorApplicationAddInSummary = {
+  displayName: string | null;
+  description: string | null;
+  classId: string | null;
+  clientId: string | null;
+  addInType: number | null;
+  activated: boolean;
+  loadAutomatically: boolean | null;
+  userUnloadable: boolean | null;
+  isTranslator: boolean;
+  supportsOpen: boolean | null;
+  supportsSaveCopyAs: boolean | null;
+  supportsOpenInto: string | null;
+  supportsImportInto: string | null;
+};
+
+export type InventorControlDefinitionSummary = {
+  displayName: string | null;
+  internalName: string | null;
+  description: string | null;
+  clientId: string | null;
+  builtIn: boolean;
+  enabled: boolean;
+  classification: number | null;
+};
+
+export type InventorMeshFeatureSetSummary = {
+  index: number;
+  name: string | null;
+  entityCount: number;
+  visible: boolean;
+  suppressed: boolean;
+  healthStatusCode: number | null;
+  rangeBox: InventorBoxSummary | null;
+};
+
+export type DesktopUiRectangleSummary = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+export type DesktopUiWindowSummary = {
+  title: string | null;
+  className: string | null;
+  automationId: string | null;
+  processId: number;
+  processName: string | null;
+  nativeWindowHandle: number | null;
+  controlType: string | null;
+  isEnabled: boolean;
+  isOffscreen: boolean;
+  boundingRectangle: DesktopUiRectangleSummary | null;
+};
+
+export type DesktopUiElementSummary = {
+  index: number;
+  name: string | null;
+  automationId: string | null;
+  className: string | null;
+  controlType: string | null;
+  processId: number;
+  processName: string | null;
+  nativeWindowHandle: number | null;
+  isEnabled: boolean;
+  isOffscreen: boolean;
+  boundingRectangle: DesktopUiRectangleSummary | null;
+  canInvoke: boolean;
+  canSetValue: boolean;
+  value: string | null;
+};
+
+export type DesktopUiWindowLocator = {
+  title?: string;
+  processName?: string;
+  nativeWindowHandle?: number;
+};
+
+export type DesktopUiElementLocator = DesktopUiWindowLocator & {
+  elementIndex?: number;
+  automationId?: string;
+  name?: string;
+  className?: string;
+  controlType?: string;
+  visibleOnly?: boolean;
+};
+
+export type Inventor3dFinditUiResultSummary = {
+  uiElementIndex: number;
+  title: string;
+  className: string | null;
+  controlType: string | null;
+};
+
+export type Inventor3dFinditUiSpecSummary = {
+  label: string;
+  value: string;
+  labelUiElementIndex: number;
+  valueUiElementIndex: number;
+  visible: boolean;
+};
+
+export type Inventor3dFinditUiLinkSummary = {
+  uiElementIndex: number;
+  title: string;
+  url: string | null;
+  className: string | null;
+  controlType: string | null;
+  visible: boolean;
+};
+
+export type Inventor3dFinditUiActionKind = "download" | "send_to_cad" | "login" | "open" | "unknown";
+
+export type Inventor3dFinditUiActionSummary = {
+  uiElementIndex: number;
+  label: string | null;
+  actionKind: Inventor3dFinditUiActionKind;
+  className: string | null;
+  controlType: string | null;
+  value: string | null;
+  enabled: boolean;
+  visible: boolean;
+};
+
+export type Inventor3dFinditUiPageSummary = {
+  window: DesktopUiWindowSummary;
+  pageTitle: string | null;
+  pageUrl: string | null;
+  loginRequired: boolean;
+  specs: Inventor3dFinditUiSpecSummary[];
+  referenceLinks: Inventor3dFinditUiLinkSummary[];
+  visibleActions: Inventor3dFinditUiActionSummary[];
 };
 
 export type InventorBodyEdgeSummary = {
@@ -2239,6 +2377,301 @@ async function runPowerShell(script: string, timeoutMs = 120000): Promise<PowerS
   } finally {
     await rm(tempDir, { recursive: true, force: true });
   }
+}
+
+async function runUiAutomationJson<T>(body: string, timeoutMs = 120000): Promise<InventorCommandResult<T>> {
+  const script = `
+$ErrorActionPreference = 'Stop'
+
+Add-Type -AssemblyName UIAutomationClient | Out-Null
+Add-Type -AssemblyName UIAutomationTypes | Out-Null
+Add-Type -AssemblyName System.Windows.Forms | Out-Null
+
+function Get-NullableString($value) {
+  if ($null -eq $value) {
+    return $null
+  }
+
+  $text = [string]$value
+  if ([string]::IsNullOrWhiteSpace($text)) {
+    return $null
+  }
+
+  return $text
+}
+
+function Get-ProcessName([int]$processId) {
+  try {
+    return [string](Get-Process -Id $processId -ErrorAction Stop).ProcessName
+  } catch {
+    return $null
+  }
+}
+
+function Get-DesktopRectSummary($rect) {
+  if ($null -eq $rect) {
+    return $null
+  }
+
+  try {
+    if ([bool]$rect.IsEmpty) {
+      return $null
+    }
+  } catch {
+  }
+
+  return [ordered]@{
+    x = [int][Math]::Round([double]$rect.X)
+    y = [int][Math]::Round([double]$rect.Y)
+    width = [int][Math]::Round([double]$rect.Width)
+    height = [int][Math]::Round([double]$rect.Height)
+  }
+}
+
+function Get-DesktopWindowSummary($element) {
+  if ($null -eq $element) {
+    return $null
+  }
+
+  return [ordered]@{
+    title = Get-NullableString $element.Current.Name
+    className = Get-NullableString $element.Current.ClassName
+    automationId = Get-NullableString $element.Current.AutomationId
+    processId = [int]$element.Current.ProcessId
+    processName = Get-ProcessName([int]$element.Current.ProcessId)
+    nativeWindowHandle = if ([int]$element.Current.NativeWindowHandle -eq 0) { $null } else { [int]$element.Current.NativeWindowHandle }
+    controlType = Get-NullableString $element.Current.ControlType.ProgrammaticName
+    isEnabled = [bool]$element.Current.IsEnabled
+    isOffscreen = [bool]$element.Current.IsOffscreen
+    boundingRectangle = Get-DesktopRectSummary $element.Current.BoundingRectangle
+  }
+}
+
+function Get-DesktopElementSummary($element, [int]$index) {
+  if ($null -eq $element) {
+    return $null
+  }
+
+  $canInvoke = $false
+  $canSetValue = $false
+  $value = $null
+
+  try {
+    $null = $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+    $canInvoke = $true
+  } catch {
+  }
+
+  try {
+    $pattern = $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    $canSetValue = $true
+    $value = Get-NullableString $pattern.Current.Value
+  } catch {
+    $value = $null
+  }
+
+  return [ordered]@{
+    index = $index
+    name = Get-NullableString $element.Current.Name
+    automationId = Get-NullableString $element.Current.AutomationId
+    className = Get-NullableString $element.Current.ClassName
+    controlType = Get-NullableString $element.Current.ControlType.ProgrammaticName
+    processId = [int]$element.Current.ProcessId
+    processName = Get-ProcessName([int]$element.Current.ProcessId)
+    nativeWindowHandle = if ([int]$element.Current.NativeWindowHandle -eq 0) { $null } else { [int]$element.Current.NativeWindowHandle }
+    isEnabled = [bool]$element.Current.IsEnabled
+    isOffscreen = [bool]$element.Current.IsOffscreen
+    boundingRectangle = Get-DesktopRectSummary $element.Current.BoundingRectangle
+    canInvoke = $canInvoke
+    canSetValue = $canSetValue
+    value = $value
+  }
+}
+
+function Test-DesktopStringMatch([string]$actual, [string]$expected) {
+  if ([string]::IsNullOrWhiteSpace($expected)) {
+    return $true
+  }
+
+  if ([string]::IsNullOrWhiteSpace($actual)) {
+    return $false
+  }
+
+  return $actual.IndexOf($expected, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
+}
+
+function Resolve-DesktopWindow([string]$title, [string]$processName, $nativeWindowHandle) {
+  $children = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+    [System.Windows.Automation.TreeScope]::Children,
+    [System.Windows.Automation.Condition]::TrueCondition
+  )
+
+  $matches = @()
+  for ($i = 0; $i -lt $children.Count; $i++) {
+    $candidate = $children.Item($i)
+
+    if (($null -ne $nativeWindowHandle) -and ([int]$candidate.Current.NativeWindowHandle -ne [int]$nativeWindowHandle)) {
+      continue
+    }
+
+    $candidateTitle = Get-NullableString $candidate.Current.Name
+    $candidateProcessName = Get-ProcessName([int]$candidate.Current.ProcessId)
+
+    if (-not (Test-DesktopStringMatch $candidateTitle $title)) {
+      continue
+    }
+
+    if (-not (Test-DesktopStringMatch $candidateProcessName $processName)) {
+      continue
+    }
+
+    $matches += $candidate
+  }
+
+  if ($matches.Count -eq 0) {
+    throw "No encontre una ventana que coincida con title='$title', processName='$processName', nativeWindowHandle='$nativeWindowHandle'."
+  }
+
+  if ($matches.Count -eq 1) {
+    return $matches[0]
+  }
+
+  $exactTitleMatches = @()
+  if (-not [string]::IsNullOrWhiteSpace($title)) {
+    foreach ($candidate in $matches) {
+      $candidateTitle = Get-NullableString $candidate.Current.Name
+      if ([string]::Equals($candidateTitle, $title, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $exactTitleMatches += $candidate
+      }
+    }
+  }
+
+  if ($exactTitleMatches.Count -eq 1) {
+    return $exactTitleMatches[0]
+  }
+
+  $windowNames = @($matches | ForEach-Object { Get-NullableString $_.Current.Name })
+  throw ("La busqueda de ventana es ambigua. Coincidencias: " + ($windowNames -join ", "))
+}
+
+function Resolve-DesktopElement($window, $payload) {
+  $all = $window.FindAll(
+    [System.Windows.Automation.TreeScope]::Descendants,
+    [System.Windows.Automation.Condition]::TrueCondition
+  )
+
+  $matches = @()
+  for ($i = 0; $i -lt $all.Count; $i++) {
+    $candidate = $all.Item($i)
+    $summary = Get-DesktopElementSummary $candidate $i
+
+    if (($null -ne $payload.elementIndex) -and ($i -ne [int]$payload.elementIndex)) {
+      continue
+    }
+
+    if ($payload.visibleOnly -and [bool]$summary.isOffscreen) {
+      continue
+    }
+
+    if (-not (Test-DesktopStringMatch $summary.automationId $payload.automationId)) {
+      continue
+    }
+
+    if (-not (Test-DesktopStringMatch $summary.name $payload.name)) {
+      continue
+    }
+
+    if (-not (Test-DesktopStringMatch $summary.className $payload.className)) {
+      continue
+    }
+
+    if (-not (Test-DesktopStringMatch $summary.controlType $payload.controlType)) {
+      continue
+    }
+
+    $matches += [ordered]@{
+      element = $candidate
+      summary = $summary
+    }
+  }
+
+  if ($matches.Count -eq 0) {
+    throw "No encontre un control que coincida con el locator indicado."
+  }
+
+  if (($null -ne $payload.elementIndex) -or ($matches.Count -eq 1)) {
+    return $matches[0]
+  }
+
+  $matchNames = @($matches | Select-Object -First 5 | ForEach-Object {
+    if ($null -ne $_.summary.name) { $_.summary.name }
+    elseif ($null -ne $_.summary.automationId) { $_.summary.automationId }
+    elseif ($null -ne $_.summary.className) { $_.summary.className }
+    else { "index=" + $_.summary.index }
+  })
+
+  throw ("El locator del control es ambiguo. Coincidencias: " + ($matchNames -join ", "))
+}
+
+function Resolve-DesktopMainWebArea($window, [string]$automationId = 'RootWebArea') {
+  $all = $window.FindAll(
+    [System.Windows.Automation.TreeScope]::Descendants,
+    [System.Windows.Automation.Condition]::TrueCondition
+  )
+
+  $matches = @()
+  for ($i = 0; $i -lt $all.Count; $i++) {
+    $candidate = $all.Item($i)
+    $summary = Get-DesktopElementSummary $candidate $i
+
+    if (-not [string]::Equals($summary.automationId, $automationId, [System.StringComparison]::OrdinalIgnoreCase)) {
+      continue
+    }
+
+    if ($summary.controlType -ne 'ControlType.Document') {
+      continue
+    }
+
+    $matches += [ordered]@{
+      element = $candidate
+      summary = $summary
+    }
+  }
+
+  if ($matches.Count -eq 0) {
+    throw "No encontre un area web principal con automationId='$automationId'."
+  }
+
+  $visibleMatches = @($matches | Where-Object { -not [bool]$_.summary.isOffscreen })
+  if ($visibleMatches.Count -gt 0) {
+    $matches = $visibleMatches
+  }
+
+  $rankedMatches = @($matches | Sort-Object @{ Expression = {
+      if ($null -eq $_.summary.boundingRectangle) {
+        return 0
+      }
+
+      return ([int]$_.summary.boundingRectangle.width * [int]$_.summary.boundingRectangle.height)
+    }; Descending = $true }, @{ Expression = { [int]$_.summary.index }; Descending = $false })
+
+  return $rankedMatches[0]
+}
+
+${body}
+`.trim();
+
+  const command = await runPowerShell(script, timeoutMs);
+
+  if (command.exitCode !== 0) {
+    throw new Error(command.stderr || command.stdout || "La automatizacion de UI devolvio un error.");
+  }
+
+  return {
+    stdout: command.stdout,
+    stderr: command.stderr,
+    result: extractMarkedJson<T>(command.stdout),
+  };
 }
 
 async function runInventorJson<T>(body: string, timeoutMs = 120000): Promise<InventorCommandResult<T>> {
@@ -4196,6 +4629,204 @@ function Get-OrientedBoxSummary($box) {
   }
 }
 
+function Get-NullableString($value) {
+  if ($null -eq $value) {
+    return $null
+  }
+
+  $text = [string]$value
+  if ([string]::IsNullOrWhiteSpace($text)) {
+    return $null
+  }
+
+  return $text
+}
+
+function Try-GetValue([scriptblock]$expression) {
+  try {
+    return & $expression
+  } catch {
+    return $null
+  }
+}
+
+function Get-ApplicationAddInSummary($addin) {
+  if ($null -eq $addin) {
+    return $null
+  }
+
+  $supportsOpen = $null
+  $supportsSaveCopyAs = $null
+  $supportsOpenInto = $null
+  $supportsImportInto = $null
+  $isTranslator = $false
+  $loadAutomatically = Try-GetValue { [bool]$addin.LoadAutomatically }
+  $userUnloadable = Try-GetValue { [bool]$addin.UserUnloadable }
+
+  try {
+    $supportsOpen = [bool]$addin.SupportsOpen
+    $isTranslator = $true
+  } catch {
+  }
+
+  try {
+    $supportsSaveCopyAs = [bool]$addin.SupportsSaveCopyAs
+    $isTranslator = $true
+  } catch {
+  }
+
+  try {
+    $supportsOpenInto = Get-NullableString $addin.SupportsOpenInto
+    $isTranslator = $true
+  } catch {
+  }
+
+  try {
+    $supportsImportInto = Get-NullableString $addin.SupportsImportInto
+    $isTranslator = $true
+  } catch {
+  }
+
+  return [ordered]@{
+    displayName = Get-NullableString (Try-GetValue { $addin.DisplayName })
+    description = Get-NullableString (Try-GetValue { $addin.Description })
+    classId = Get-NullableString (Try-GetValue { $addin.ClassIdString })
+    clientId = Get-NullableString (Try-GetValue { $addin.ClientId })
+    addInType = Try-GetValue { [int]$addin.AddInType }
+    activated = [bool](Try-GetValue { $addin.Activated })
+    loadAutomatically = $loadAutomatically
+    userUnloadable = $userUnloadable
+    isTranslator = $isTranslator
+    supportsOpen = $supportsOpen
+    supportsSaveCopyAs = $supportsSaveCopyAs
+    supportsOpenInto = $supportsOpenInto
+    supportsImportInto = $supportsImportInto
+  }
+}
+
+function Resolve-ApplicationAddIn($app, [string]$classId, [string]$displayName) {
+  $addIns = @($app.ApplicationAddIns)
+
+  if (-not [string]::IsNullOrWhiteSpace($classId)) {
+    try {
+      return $app.ApplicationAddIns.ItemById($classId)
+    } catch {
+    }
+
+    foreach ($candidate in $addIns) {
+      $candidateClassId = Get-NullableString (Try-GetValue { $candidate.ClassIdString })
+      $candidateClientId = Get-NullableString (Try-GetValue { $candidate.ClientId })
+
+      if ([string]::Equals($candidateClassId, $classId, [System.StringComparison]::OrdinalIgnoreCase) -or
+          [string]::Equals($candidateClientId, $classId, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return $candidate
+      }
+    }
+
+    throw "No encontre un add-in con classId/clientId '$classId'."
+  }
+
+  if ([string]::IsNullOrWhiteSpace($displayName)) {
+    throw "Debes indicar classId o displayName para resolver el add-in."
+  }
+
+  $exactMatches = @()
+  $partialMatches = @()
+
+  foreach ($candidate in $addIns) {
+    $candidateDisplayName = Get-NullableString (Try-GetValue { $candidate.DisplayName })
+    if ($null -eq $candidateDisplayName) {
+      continue
+    }
+
+    if ([string]::Equals($candidateDisplayName, $displayName, [System.StringComparison]::OrdinalIgnoreCase)) {
+      $exactMatches += $candidate
+      continue
+    }
+
+    if ($candidateDisplayName.IndexOf($displayName, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+      $partialMatches += $candidate
+    }
+  }
+
+  if ($exactMatches.Count -eq 1) {
+    return $exactMatches[0]
+  }
+
+  if ($exactMatches.Count -gt 1) {
+    throw "El nombre '$displayName' coincide con varios add-ins. Usa classId para evitar ambiguedad."
+  }
+
+  if ($partialMatches.Count -eq 1) {
+    return $partialMatches[0]
+  }
+
+  if ($partialMatches.Count -gt 1) {
+    $matchNames = @($partialMatches | ForEach-Object { Get-NullableString (Try-GetValue { $_.DisplayName }) })
+    throw ("El nombre '$displayName' es ambiguo. Coincide con: " + ($matchNames -join ", "))
+  }
+
+  throw "No encontre un add-in con nombre '$displayName'."
+}
+
+function Get-ControlDefinitionSummary($controlDefinition) {
+  if ($null -eq $controlDefinition) {
+    return $null
+  }
+
+  return [ordered]@{
+    displayName = Get-NullableString (Try-GetValue { $controlDefinition.DisplayName })
+    internalName = Get-NullableString (Try-GetValue { $controlDefinition.InternalName })
+    description = Get-NullableString (Try-GetValue { $controlDefinition.DescriptionText })
+    clientId = Get-NullableString (Try-GetValue { $controlDefinition.ClientId })
+    builtIn = [bool](Try-GetValue { $controlDefinition.BuiltIn })
+    enabled = [bool](Try-GetValue { $controlDefinition.Enabled })
+    classification = Try-GetValue { [int]$controlDefinition.Classification }
+  }
+}
+
+function Resolve-ControlDefinition($app, [string]$internalName) {
+  if ([string]::IsNullOrWhiteSpace($internalName)) {
+    throw 'Debes indicar internalName para resolver el comando.'
+  }
+
+  try {
+    return $app.CommandManager.ControlDefinitions.Item($internalName)
+  } catch {
+  }
+
+  foreach ($candidate in $app.CommandManager.ControlDefinitions) {
+    $candidateInternalName = Get-NullableString (Try-GetValue { $candidate.InternalName })
+    if ([string]::Equals($candidateInternalName, $internalName, [System.StringComparison]::OrdinalIgnoreCase)) {
+      return $candidate
+    }
+  }
+
+  throw "No encontre un comando con internalName '$internalName'."
+}
+
+function Get-MeshFeatureSetSummary($meshFeatureSet, [int]$index) {
+  if ($null -eq $meshFeatureSet) {
+    return $null
+  }
+
+  $entityCount = 0
+  try {
+    $entityCount = [int]$meshFeatureSet.Entities.Count
+  } catch {
+  }
+
+  return [ordered]@{
+    index = $index
+    name = Get-NullableString (Try-GetValue { $meshFeatureSet.Name })
+    entityCount = $entityCount
+    visible = [bool](Try-GetValue { $meshFeatureSet.Visible })
+    suppressed = [bool](Try-GetValue { $meshFeatureSet.Suppressed })
+    healthStatusCode = Try-GetValue { [int]$meshFeatureSet.HealthStatus }
+    rangeBox = Try-GetValue { Get-BoxSummary $meshFeatureSet.RangeBox }
+  }
+}
+
 function Get-MatrixSummary($matrix) {
   if ($null -eq $matrix) {
     return @()
@@ -4887,6 +5518,16 @@ function Resolve-TranslatorAddIn($app, [string]$format) {
   }
 }
 
+function Resolve-MeshImportTranslatorAddIn($app, [string]$format) {
+  $normalizedFormat = if ([string]::IsNullOrWhiteSpace($format)) { '' } else { $format.ToLowerInvariant() }
+
+  switch ($normalizedFormat) {
+    'stl' { return $app.ApplicationAddIns.ItemById('${STL_IMPORT_TRANSLATOR_ADDIN}') }
+    'obj' { return $app.ApplicationAddIns.ItemById('${OBJ_IMPORT_TRANSLATOR_ADDIN}') }
+    default { throw "Formato de malla no soportado: $format" }
+  }
+}
+
 function Assert-FormatCompatible($doc, [string]$format) {
   $normalizedFormat = if ([string]::IsNullOrWhiteSpace($format)) { '' } else { $format.ToLowerInvariant() }
 
@@ -4981,6 +5622,260 @@ Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
 `);
 }
 
+export async function listInventorAddIns(options?: {
+  search?: string;
+  activatedOnly?: boolean;
+  translatorsOnly?: boolean;
+  limit?: number;
+}): Promise<InventorCommandResult<{ addIns: InventorApplicationAddInSummary[] }>> {
+  const payload = JSON.stringify({
+    search: options?.search ?? null,
+    activatedOnly: options?.activatedOnly ?? false,
+    translatorsOnly: options?.translatorsOnly ?? false,
+    limit: options?.limit ?? 100,
+  });
+
+  return runInventorJson<{ addIns: InventorApplicationAddInSummary[] }>(`
+$connection = Connect-Inventor $true $true
+$app = $connection.app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$search = Get-NullableString $payload.search
+$activatedOnly = if ($null -eq $payload.activatedOnly) { $false } else { [bool]$payload.activatedOnly }
+$translatorsOnly = if ($null -eq $payload.translatorsOnly) { $false } else { [bool]$payload.translatorsOnly }
+$limit = if ($null -eq $payload.limit) { 100 } else { [int]$payload.limit }
+
+$addIns = @()
+foreach ($addIn in $app.ApplicationAddIns) {
+  $summary = Get-ApplicationAddInSummary $addIn
+
+  if ($activatedOnly -and (-not $summary.activated)) {
+    continue
+  }
+
+  if ($translatorsOnly -and (-not $summary.isTranslator)) {
+    continue
+  }
+
+  if ($null -ne $search) {
+    $matched = $false
+    foreach ($candidate in @($summary.displayName, $summary.description, $summary.classId, $summary.clientId)) {
+      if (($null -ne $candidate) -and ($candidate.IndexOf($search, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)) {
+        $matched = $true
+        break
+      }
+    }
+
+    if (-not $matched) {
+      continue
+    }
+  }
+
+  $addIns += $summary
+}
+
+$addIns = @($addIns | Sort-Object displayName, classId)
+if (($limit -gt 0) -and ($addIns.Count -gt $limit)) {
+  $addIns = @($addIns | Select-Object -First $limit)
+}
+
+$result = [ordered]@{
+  addIns = $addIns
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`);
+}
+
+export async function activateInventorAddIn(input: {
+  classId?: string;
+  displayName?: string;
+}): Promise<InventorCommandResult<{ addIn: InventorApplicationAddInSummary }>> {
+  const payload = JSON.stringify({
+    classId: input.classId ?? null,
+    displayName: input.displayName ?? null,
+  });
+
+  return runInventorJson<{ addIn: InventorApplicationAddInSummary }>(`
+$connection = Connect-Inventor $true $true
+$app = $connection.app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$classId = Get-NullableString $payload.classId
+$displayName = Get-NullableString $payload.displayName
+$addIn = Resolve-ApplicationAddIn $app $classId $displayName
+
+if (-not [bool]$addIn.Activated) {
+  $addIn.Activate()
+}
+
+$result = [ordered]@{
+  addIn = Get-ApplicationAddInSummary $addIn
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`);
+}
+
+export async function listInventorControlDefinitions(options?: {
+  search?: string;
+  clientId?: string;
+  addInClassId?: string;
+  addInDisplayName?: string;
+  builtIn?: boolean;
+  enabledOnly?: boolean;
+  limit?: number;
+}): Promise<InventorCommandResult<{ commands: InventorControlDefinitionSummary[] }>> {
+  const payload = JSON.stringify({
+    search: options?.search ?? null,
+    clientId: options?.clientId ?? null,
+    addInClassId: options?.addInClassId ?? null,
+    addInDisplayName: options?.addInDisplayName ?? null,
+    builtIn: options?.builtIn ?? null,
+    enabledOnly: options?.enabledOnly ?? false,
+    limit: options?.limit ?? 100,
+  });
+
+  return runInventorJson<{ commands: InventorControlDefinitionSummary[] }>(`
+$connection = Connect-Inventor $true $true
+$app = $connection.app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$search = Get-NullableString $payload.search
+$clientIdFilter = Get-NullableString $payload.clientId
+$addInClassId = Get-NullableString $payload.addInClassId
+$addInDisplayName = Get-NullableString $payload.addInDisplayName
+$builtInFilter = if ($null -eq $payload.builtIn) { $null } else { [bool]$payload.builtIn }
+$enabledOnly = if ($null -eq $payload.enabledOnly) { $false } else { [bool]$payload.enabledOnly }
+$limit = if ($null -eq $payload.limit) { 100 } else { [int]$payload.limit }
+
+if (($null -ne $addInClassId) -or ($null -ne $addInDisplayName)) {
+  $addIn = Resolve-ApplicationAddIn $app $addInClassId $addInDisplayName
+  $resolvedClientId = Get-NullableString (Try-GetValue { $addIn.ClientId })
+  if ($null -eq $resolvedClientId) {
+    $resolvedClientId = Get-NullableString (Try-GetValue { $addIn.ClassIdString })
+  }
+
+  if ($null -eq $resolvedClientId) {
+    throw 'No pude determinar el clientId del add-in para filtrar sus comandos.'
+  }
+
+  $clientIdFilter = $resolvedClientId
+}
+
+$commands = @()
+foreach ($controlDefinition in $app.CommandManager.ControlDefinitions) {
+  $summary = Get-ControlDefinitionSummary $controlDefinition
+
+  if (($null -ne $clientIdFilter) -and (-not [string]::Equals($summary.clientId, $clientIdFilter, [System.StringComparison]::OrdinalIgnoreCase))) {
+    continue
+  }
+
+  if (($null -ne $builtInFilter) -and ($summary.builtIn -ne $builtInFilter)) {
+    continue
+  }
+
+  if ($enabledOnly -and (-not $summary.enabled)) {
+    continue
+  }
+
+  if ($null -ne $search) {
+    $matched = $false
+    foreach ($candidate in @($summary.displayName, $summary.internalName, $summary.description, $summary.clientId)) {
+      if (($null -ne $candidate) -and ($candidate.IndexOf($search, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)) {
+        $matched = $true
+        break
+      }
+    }
+
+    if (-not $matched) {
+      continue
+    }
+  }
+
+  $commands += $summary
+}
+
+$commands = @($commands | Sort-Object displayName, internalName)
+if (($limit -gt 0) -and ($commands.Count -gt $limit)) {
+  $commands = @($commands | Select-Object -First $limit)
+}
+
+$result = [ordered]@{
+  commands = $commands
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`);
+}
+
+export async function executeInventorCommand(input: {
+  internalName: string;
+  synchronous?: boolean;
+  addInClassId?: string;
+  addInDisplayName?: string;
+}): Promise<
+  InventorCommandResult<{ command: InventorControlDefinitionSummary; activeDocument: InventorDocumentSummary | null }>
+> {
+  const payload = JSON.stringify({
+    internalName: input.internalName,
+    synchronous: input.synchronous ?? true,
+    addInClassId: input.addInClassId ?? null,
+    addInDisplayName: input.addInDisplayName ?? null,
+  });
+
+  return runInventorJson<{
+    command: InventorControlDefinitionSummary;
+    activeDocument: InventorDocumentSummary | null;
+  }>(`
+$connection = Connect-Inventor $true $true
+$app = $connection.app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$internalName = [string]$payload.internalName
+$synchronous = if ($null -eq $payload.synchronous) { $true } else { [bool]$payload.synchronous }
+$addInClassId = Get-NullableString $payload.addInClassId
+$addInDisplayName = Get-NullableString $payload.addInDisplayName
+
+if (($null -ne $addInClassId) -or ($null -ne $addInDisplayName)) {
+  $addIn = Resolve-ApplicationAddIn $app $addInClassId $addInDisplayName
+  if (-not [bool]$addIn.Activated) {
+    $addIn.Activate()
+  }
+}
+
+$commandDefinition = Resolve-ControlDefinition $app $internalName
+
+$isEnabled = $true
+try {
+  $isEnabled = [bool]$commandDefinition.Enabled
+} catch {
+}
+
+if (-not $isEnabled) {
+  throw "El comando '$internalName' existe pero no esta habilitado en el contexto actual de Inventor."
+}
+
+try {
+  $commandDefinition.Execute2($synchronous)
+} catch {
+  $commandDefinition.Execute()
+}
+
+$activeDocument = if ($app.Documents.Count -gt 0) { Get-DocumentSummary $app.ActiveDocument } else { $null }
+$result = [ordered]@{
+  command = Get-ControlDefinitionSummary $commandDefinition
+  activeDocument = $activeDocument
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`);
+}
+
 export async function openInventorDocument(
   filePath: string,
 ): Promise<InventorCommandResult<{ document: InventorDocumentSummary }>> {
@@ -5007,6 +5902,984 @@ $result = [ordered]@{
 
 Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
 `);
+}
+
+export async function importInventorMeshFile(
+  filePath: string,
+): Promise<
+  InventorCommandResult<{
+    sourcePath: string;
+    sourceFormat: InventorMeshImportFormat;
+    document: InventorDocumentSummary;
+    meshFeatureSets: InventorMeshFeatureSetSummary[];
+  }>
+> {
+  const resolvedPath = resolveUserPath(filePath);
+  const extension = path.extname(resolvedPath).toLowerCase();
+  let sourceFormat: InventorMeshImportFormat;
+
+  switch (extension) {
+    case ".stl":
+      sourceFormat = "stl";
+      break;
+    case ".obj":
+      sourceFormat = "obj";
+      break;
+    default:
+      throw new Error("Solo puedo importar mallas STL u OBJ.");
+  }
+
+  const escapedPath = resolvedPath.replace(/\\/g, "\\\\");
+
+  return runInventorJson<{
+    sourcePath: string;
+    sourceFormat: InventorMeshImportFormat;
+    document: InventorDocumentSummary;
+    meshFeatureSets: InventorMeshFeatureSetSummary[];
+  }>(`
+$connection = Connect-Inventor $true $true
+$app = $connection.app
+$targetPath = "${escapedPath}"
+
+if (-not (Test-Path -LiteralPath $targetPath)) {
+  throw "No existe el archivo: $targetPath"
+}
+
+$translatorAddIn = Resolve-MeshImportTranslatorAddIn $app "${sourceFormat}"
+if (-not [bool]$translatorAddIn.Activated) {
+  $translatorAddIn.Activate()
+}
+
+$doc = $app.Documents.Add([int][Inventor.DocumentTypeEnum]::kPartDocumentObject, $null, $true)
+Ensure-PartDocumentMillimeters $doc
+$context = $app.TransientObjects.CreateTranslationContext()
+$context.Type = [Inventor.IOMechanismEnum]::kFileBrowseIOMechanism
+$context.OpenIntoExisting = $doc
+$options = $app.TransientObjects.CreateNameValueMap()
+$data = $app.TransientObjects.CreateDataMedium()
+$data.FileName = $targetPath
+$null = $translatorAddIn.HasOpenOptions($data, $context, $options)
+
+if ("${sourceFormat}" -eq "stl") {
+  $options.Value("ImportColor") = $true
+  $options.Value("ImportColorIndex") = 0
+}
+
+$translatorAddIn.Open($data, $context, $options, $doc)
+$doc.Activate()
+$meshFeatureSets = @()
+
+try {
+  $meshSets = $doc.ComponentDefinition.MeshFeatureSets
+  for ($i = 1; $i -le [int]$meshSets.Count; $i++) {
+    $meshSet = $meshSets.Item($i)
+    try {
+      $meshSet.Visible = $true
+    } catch {
+    }
+    try {
+      if ([bool](Try-GetValue { $meshSet.Suppressed })) {
+        $meshSet.Suppressed = $false
+      }
+    } catch {
+    }
+    $meshFeatureSets += Get-MeshFeatureSetSummary $meshSet $i
+  }
+} catch {
+  $meshFeatureSets = @()
+}
+
+$result = [ordered]@{
+  sourcePath = $targetPath
+  sourceFormat = "${sourceFormat}"
+  document = Get-DocumentSummary $doc
+  meshFeatureSets = $meshFeatureSets
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 240000);
+}
+
+export async function listInventorMeshFeatureSets(): Promise<
+  InventorCommandResult<{ document: InventorDocumentSummary; meshFeatureSets: InventorMeshFeatureSetSummary[] }>
+> {
+  return runInventorJson<{
+    document: InventorDocumentSummary;
+    meshFeatureSets: InventorMeshFeatureSetSummary[];
+  }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$meshFeatureSets = @()
+
+try {
+  $meshSets = $doc.ComponentDefinition.MeshFeatureSets
+  for ($i = 1; $i -le [int]$meshSets.Count; $i++) {
+    $meshFeatureSets += Get-MeshFeatureSetSummary $meshSets.Item($i) $i
+  }
+} catch {
+  $meshFeatureSets = @()
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  meshFeatureSets = $meshFeatureSets
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`);
+}
+
+export async function listDesktopWindows(options?: {
+  search?: string;
+  processName?: string;
+  limit?: number;
+}): Promise<InventorCommandResult<{ windows: DesktopUiWindowSummary[] }>> {
+  const payload = JSON.stringify({
+    search: options?.search ?? null,
+    processName: options?.processName ?? null,
+    limit: options?.limit ?? 100,
+  });
+
+  return runUiAutomationJson<{ windows: DesktopUiWindowSummary[] }>(`
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$search = Get-NullableString $payload.search
+$processName = Get-NullableString $payload.processName
+$limit = if ($null -eq $payload.limit) { 100 } else { [int]$payload.limit }
+$root = [System.Windows.Automation.AutomationElement]::RootElement
+$children = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+$windows = @()
+
+for ($i = 0; $i -lt $children.Count; $i++) {
+  $candidate = $children.Item($i)
+  $summary = Get-DesktopWindowSummary $candidate
+
+  if (-not (Test-DesktopStringMatch $summary.title $search) -and
+      -not (Test-DesktopStringMatch $summary.className $search) -and
+      -not (Test-DesktopStringMatch $summary.processName $search)) {
+    if ($null -ne $search) {
+      continue
+    }
+  }
+
+  if (-not (Test-DesktopStringMatch $summary.processName $processName)) {
+    continue
+  }
+
+  $windows += $summary
+}
+
+$windows = @($windows | Sort-Object title, processName)
+if (($limit -gt 0) -and ($windows.Count -gt $limit)) {
+  $windows = @($windows | Select-Object -First $limit)
+}
+
+$result = [ordered]@{
+  windows = $windows
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 10 -Compress))
+`);
+}
+
+export async function inspectDesktopWindow(
+  input: DesktopUiWindowLocator & {
+    search?: string;
+    limit?: number;
+  },
+): Promise<InventorCommandResult<{ window: DesktopUiWindowSummary; elements: DesktopUiElementSummary[] }>> {
+  const payload = JSON.stringify({
+    title: input.title ?? null,
+    processName: input.processName ?? null,
+    nativeWindowHandle: input.nativeWindowHandle ?? null,
+    search: input.search ?? null,
+    limit: input.limit ?? 200,
+  });
+
+  return runUiAutomationJson<{ window: DesktopUiWindowSummary; elements: DesktopUiElementSummary[] }>(`
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$title = Get-NullableString $payload.title
+$processName = Get-NullableString $payload.processName
+$nativeWindowHandle = $payload.nativeWindowHandle
+$search = Get-NullableString $payload.search
+$limit = if ($null -eq $payload.limit) { 200 } else { [int]$payload.limit }
+$window = Resolve-DesktopWindow $title $processName $nativeWindowHandle
+$all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+$elements = @()
+
+for ($i = 0; $i -lt $all.Count; $i++) {
+  $summary = Get-DesktopElementSummary $all.Item($i) $i
+
+  if ($null -ne $search) {
+    $matched = $false
+    foreach ($candidate in @($summary.name, $summary.automationId, $summary.className, $summary.controlType, $summary.value)) {
+      if (($null -ne $candidate) -and ($candidate.IndexOf($search, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)) {
+        $matched = $true
+        break
+      }
+    }
+
+    if (-not $matched) {
+      continue
+    }
+  }
+
+  $elements += $summary
+}
+
+if (($limit -gt 0) -and ($elements.Count -gt $limit)) {
+  $elements = @($elements | Select-Object -First $limit)
+}
+
+$result = [ordered]@{
+  window = Get-DesktopWindowSummary $window
+  elements = $elements
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`);
+}
+
+export async function setDesktopElementValue(
+  input: DesktopUiElementLocator & {
+    value: string;
+    submitWithEnter?: boolean;
+  },
+): Promise<InventorCommandResult<{ window: DesktopUiWindowSummary; element: DesktopUiElementSummary; value: string }>> {
+  const payload = JSON.stringify({
+    title: input.title ?? null,
+    processName: input.processName ?? null,
+    nativeWindowHandle: input.nativeWindowHandle ?? null,
+    elementIndex: input.elementIndex ?? null,
+    automationId: input.automationId ?? null,
+    name: input.name ?? null,
+    className: input.className ?? null,
+    controlType: input.controlType ?? null,
+    visibleOnly: input.visibleOnly ?? true,
+    value: input.value,
+    submitWithEnter: input.submitWithEnter ?? false,
+  });
+
+  return runUiAutomationJson<{ window: DesktopUiWindowSummary; element: DesktopUiElementSummary; value: string }>(`
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$window = Resolve-DesktopWindow (Get-NullableString $payload.title) (Get-NullableString $payload.processName) $payload.nativeWindowHandle
+$match = Resolve-DesktopElement $window $payload
+$element = $match.element
+
+try {
+  $element.SetFocus()
+} catch {
+}
+
+try {
+  $valuePattern = $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+} catch {
+  throw 'El control indicado no soporta ValuePattern para escribir texto.'
+}
+
+$valuePattern.SetValue([string]$payload.value)
+
+if ([bool]$payload.submitWithEnter) {
+  Start-Sleep -Milliseconds 100
+  [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+}
+
+$result = [ordered]@{
+  window = Get-DesktopWindowSummary $window
+  element = Get-DesktopElementSummary $element $match.summary.index
+  value = [string]$payload.value
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`);
+}
+
+export async function invokeDesktopElement(
+  input: DesktopUiElementLocator & {
+    action?: "invoke" | "focus" | "select" | "toggle" | "expand" | "collapse";
+  },
+): Promise<
+  InventorCommandResult<{ window: DesktopUiWindowSummary; element: DesktopUiElementSummary; action: string }>
+> {
+  const payload = JSON.stringify({
+    title: input.title ?? null,
+    processName: input.processName ?? null,
+    nativeWindowHandle: input.nativeWindowHandle ?? null,
+    elementIndex: input.elementIndex ?? null,
+    automationId: input.automationId ?? null,
+    name: input.name ?? null,
+    className: input.className ?? null,
+    controlType: input.controlType ?? null,
+    visibleOnly: input.visibleOnly ?? true,
+    action: input.action ?? "invoke",
+  });
+
+  return runUiAutomationJson<{
+    window: DesktopUiWindowSummary;
+    element: DesktopUiElementSummary;
+    action: string;
+  }>(`
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$window = Resolve-DesktopWindow (Get-NullableString $payload.title) (Get-NullableString $payload.processName) $payload.nativeWindowHandle
+$match = Resolve-DesktopElement $window $payload
+$element = $match.element
+$action = if ([string]::IsNullOrWhiteSpace($payload.action)) { 'invoke' } else { [string]$payload.action }
+
+switch ($action.ToLowerInvariant()) {
+  'invoke' {
+    try {
+      $pattern = $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+      $pattern.Invoke()
+    } catch {
+      try {
+        $pattern = $element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+        $pattern.Select()
+      } catch {
+        throw "El control indicado no soporta InvokePattern ni SelectionItemPattern."
+      }
+    }
+  }
+  'focus' {
+    $element.SetFocus()
+  }
+  'select' {
+    $pattern = $element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+    $pattern.Select()
+  }
+  'toggle' {
+    $pattern = $element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    $pattern.Toggle()
+  }
+  'expand' {
+    $pattern = $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+    $pattern.Expand()
+  }
+  'collapse' {
+    $pattern = $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+    $pattern.Collapse()
+  }
+  default {
+    throw "Accion de UI no soportada: $action"
+  }
+}
+
+$result = [ordered]@{
+  window = Get-DesktopWindowSummary $window
+  element = Get-DesktopElementSummary $element $match.summary.index
+  action = $action
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`);
+}
+
+export async function searchInventor3dFinditUi(
+  query: string,
+): Promise<
+  InventorCommandResult<{
+    query: string;
+    window: DesktopUiWindowSummary;
+    resultSummary: string | null;
+    results: Inventor3dFinditUiResultSummary[];
+  }>
+> {
+  const payload = JSON.stringify({
+    query,
+  });
+
+  return runUiAutomationJson<{
+    query: string;
+    window: DesktopUiWindowSummary;
+    resultSummary: string | null;
+    results: Inventor3dFinditUiResultSummary[];
+  }>(`
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$window = Resolve-DesktopWindow '3Dfindit' 'pdllhost' $null
+$editPayload = [pscustomobject]@{
+  automationId = 'inputSearchBar'
+  visibleOnly = $true
+}
+$editMatch = Resolve-DesktopElement $window $editPayload
+$edit = $editMatch.element
+$valuePattern = $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+$edit.SetFocus()
+$valuePattern.SetValue([string]$payload.query)
+
+$buttonPayload = [pscustomobject]@{
+  className = 'searchBtn'
+  controlType = 'Button'
+  visibleOnly = $true
+}
+$buttonMatch = Resolve-DesktopElement $window $buttonPayload
+$button = $buttonMatch.element
+$invokePattern = $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+$invokePattern.Invoke()
+Start-Sleep -Milliseconds 1800
+
+$docMatch = Resolve-DesktopMainWebArea $window
+$doc = $docMatch.element
+$all = $doc.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+$resultSummary = $null
+$results = @()
+
+for ($i = 0; $i -lt $all.Count; $i++) {
+  $candidate = $all.Item($i)
+  $summary = Get-DesktopElementSummary $candidate $i
+
+  if (($null -eq $resultSummary) -and ($null -ne $summary.name) -and ($summary.name -match 'Products found|Product families|Products Found|Resultados|Productos')) {
+    $resultSummary = $summary.name
+  }
+
+  if (($summary.controlType -eq 'ControlType.Hyperlink') -and
+      ($null -ne $summary.className) -and
+      ($summary.className.IndexOf('gridCardBody', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) -and
+      ($null -ne $summary.name)) {
+    $results += [ordered]@{
+      uiElementIndex = $summary.index
+      title = $summary.name
+      className = $summary.className
+      controlType = $summary.controlType
+    }
+  }
+}
+
+if ($results.Count -gt 12) {
+  $results = @($results | Select-Object -First 12)
+}
+
+$result = [ordered]@{
+  query = [string]$payload.query
+  window = Get-DesktopWindowSummary $window
+  resultSummary = $resultSummary
+  results = $results
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 240000);
+}
+
+export async function listInventor3dFinditUiResults(): Promise<
+  InventorCommandResult<{
+    window: DesktopUiWindowSummary;
+    resultSummary: string | null;
+    results: Inventor3dFinditUiResultSummary[];
+  }>
+> {
+  return runUiAutomationJson<{
+    window: DesktopUiWindowSummary;
+    resultSummary: string | null;
+    results: Inventor3dFinditUiResultSummary[];
+  }>(`
+$window = Resolve-DesktopWindow '3Dfindit' 'pdllhost' $null
+$docMatch = Resolve-DesktopMainWebArea $window
+$doc = $docMatch.element
+$all = $doc.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+$resultSummary = $null
+$results = @()
+
+for ($i = 0; $i -lt $all.Count; $i++) {
+  $candidate = $all.Item($i)
+  $summary = Get-DesktopElementSummary $candidate $i
+
+  if (($null -eq $resultSummary) -and ($null -ne $summary.name) -and ($summary.name -match 'Products found|Product families|Products Found|Resultados|Productos')) {
+    $resultSummary = $summary.name
+  }
+
+  if (($summary.controlType -eq 'ControlType.Hyperlink') -and
+      ($null -ne $summary.className) -and
+      ($summary.className.IndexOf('gridCardBody', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) -and
+      ($null -ne $summary.name)) {
+    $results += [ordered]@{
+      uiElementIndex = $summary.index
+      title = $summary.name
+      className = $summary.className
+      controlType = $summary.controlType
+    }
+  }
+}
+
+if ($results.Count -gt 20) {
+  $results = @($results | Select-Object -First 20)
+}
+
+$result = [ordered]@{
+  window = Get-DesktopWindowSummary $window
+  resultSummary = $resultSummary
+  results = $results
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 240000);
+}
+
+export async function openInventor3dFinditUiResult(
+  uiElementIndex: number,
+): Promise<
+  InventorCommandResult<{
+    window: DesktopUiWindowSummary;
+    element: DesktopUiElementSummary;
+  }>
+> {
+  const payload = JSON.stringify({
+    elementIndex: uiElementIndex,
+  });
+
+  return runUiAutomationJson<{ window: DesktopUiWindowSummary; element: DesktopUiElementSummary }>(`
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$window = Resolve-DesktopWindow '3Dfindit' 'pdllhost' $null
+$docMatch = Resolve-DesktopMainWebArea $window
+$doc = $docMatch.element
+$elementPayload = [pscustomobject]@{
+  elementIndex = [int]$payload.elementIndex
+  visibleOnly = $true
+}
+$match = Resolve-DesktopElement $doc $elementPayload
+$element = $match.element
+
+try {
+  $invoke = $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+  $invoke.Invoke()
+} catch {
+  try {
+    $selection = $element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+    $selection.Select()
+  } catch {
+    throw 'El resultado indicado no soporta accion de apertura.'
+  }
+}
+
+$result = [ordered]@{
+  window = Get-DesktopWindowSummary $window
+  element = Get-DesktopElementSummary $element $match.summary.index
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 240000);
+}
+
+export async function inspectInventor3dFinditUiPage(
+  input?: {
+    includeOffscreenSpecs?: boolean;
+    includeOffscreenActions?: boolean;
+    maxSpecs?: number;
+    maxLinks?: number;
+    maxActions?: number;
+  },
+): Promise<InventorCommandResult<Inventor3dFinditUiPageSummary>> {
+  const payload = JSON.stringify({
+    includeOffscreenSpecs: input?.includeOffscreenSpecs ?? true,
+    includeOffscreenActions: input?.includeOffscreenActions ?? false,
+    maxSpecs: input?.maxSpecs ?? 40,
+    maxLinks: input?.maxLinks ?? 20,
+    maxActions: input?.maxActions ?? 20,
+  });
+
+  return runUiAutomationJson<Inventor3dFinditUiPageSummary>(`
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$window = Resolve-DesktopWindow '3Dfindit' 'pdllhost' $null
+$scope = $window
+
+try {
+  $docMatch = Resolve-DesktopMainWebArea $window
+  $scope = $docMatch.element
+} catch {
+}
+
+$includeOffscreenSpecs = if ($null -eq $payload.includeOffscreenSpecs) { $true } else { [bool]$payload.includeOffscreenSpecs }
+$includeOffscreenActions = if ($null -eq $payload.includeOffscreenActions) { $false } else { [bool]$payload.includeOffscreenActions }
+$maxSpecs = if ($null -eq $payload.maxSpecs) { 40 } else { [int]$payload.maxSpecs }
+$maxLinks = if ($null -eq $payload.maxLinks) { 20 } else { [int]$payload.maxLinks }
+$maxActions = if ($null -eq $payload.maxActions) { 20 } else { [int]$payload.maxActions }
+$all = $scope.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+$specs = @()
+$referenceLinks = @()
+$visibleActions = @()
+$seenSpecs = @{}
+$seenLinks = @{}
+$seenActions = @{}
+$pageTitle = $null
+$pageUrl = $null
+$pendingSpecLabel = $null
+$loginRequired = $false
+
+function Get-3dFinditActionKind($summary) {
+  $name = if ($null -eq $summary.name) { '' } else { [string]$summary.name }
+  $className = if ($null -eq $summary.className) { '' } else { [string]$summary.className }
+  $value = if ($null -eq $summary.value) { '' } else { [string]$summary.value }
+  $haystack = ($name + ' ' + $className + ' ' + $value).ToLowerInvariant()
+
+  if ($haystack.Contains('/sso/authorize') -or
+      $haystack.Contains('continue to login') -or
+      $haystack.Contains('log-in') -or
+      $haystack.Contains('login') -or
+      $haystack.Contains('registrarse') -or
+      $haystack.Contains('register')) {
+    return 'login'
+  }
+
+  if ($haystack.Contains('send to cad') -or
+      $haystack.Contains('exporttocad') -or
+      $haystack.Contains('downloadbtn') -or
+      [string]::Equals($name, 'CAD', [System.StringComparison]::OrdinalIgnoreCase)) {
+    return 'send_to_cad'
+  }
+
+  if ($haystack.Contains('download') -or
+      $haystack.Contains('step') -or
+      $haystack.Contains('iges') -or
+      $haystack.Contains('sat') -or
+      $haystack.Contains('stl') -or
+      $haystack.Contains('obj') -or
+      $haystack.Contains('dwg') -or
+      $haystack.Contains('dxf') -or
+      $haystack.Contains('pdf')) {
+    return 'download'
+  }
+
+  if (($summary.controlType -eq 'ControlType.Button') -or [bool]$summary.canInvoke) {
+    return 'open'
+  }
+
+  return 'unknown'
+}
+
+function Get-3dFinditUrlRank([string]$url) {
+  if ([string]::IsNullOrWhiteSpace($url)) {
+    return -1
+  }
+
+  if ($url.IndexOf('/sso/authorize', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+    return 40
+  }
+
+  if ($url.IndexOf('/digitaltwin/', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+    return 30
+  }
+
+  if ($url.IndexOf('/cad-bim-library/', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+    return 20
+  }
+
+  if ($url.IndexOf('/portal/3dfplugin/search', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+    return 10
+  }
+
+  if ($url.IndexOf('/portal/', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+    return 5
+  }
+
+  return 0
+}
+
+for ($i = 0; $i -lt $all.Count; $i++) {
+  $candidate = $all.Item($i)
+  $summary = Get-DesktopElementSummary $candidate $i
+  $className = if ($null -eq $summary.className) { '' } else { [string]$summary.className }
+  $name = Get-NullableString $summary.name
+  $value = Get-NullableString $summary.value
+  $urlCandidate = $null
+
+  foreach ($candidateText in @($value, $name)) {
+    if (($null -ne $candidateText) -and ($candidateText -match '^https?://') -and ($candidateText.IndexOf('3dfindit.com', [System.StringComparison]::OrdinalIgnoreCase) -ge 0)) {
+      $urlCandidate = $candidateText
+      break
+    }
+  }
+
+  if ($null -ne $urlCandidate) {
+    if (($null -eq $pageUrl) -or ((Get-3dFinditUrlRank $urlCandidate) -gt (Get-3dFinditUrlRank $pageUrl))) {
+      $pageUrl = $urlCandidate
+    }
+  }
+
+  if ($className.IndexOf('classtable-entry-left', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+    $pendingSpecLabel = $summary
+    continue
+  }
+
+  if ($className.IndexOf('classtable-entry-right', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+    if (($null -ne $pendingSpecLabel) -and ($null -ne $pendingSpecLabel.name) -and ($null -ne $name)) {
+      $specVisible = (-not [bool]$pendingSpecLabel.isOffscreen) -and (-not [bool]$summary.isOffscreen)
+
+      if ($includeOffscreenSpecs -or $specVisible) {
+        $specKey = ([string]$pendingSpecLabel.name) + '|' + $name
+        if (-not $seenSpecs.ContainsKey($specKey)) {
+          $specs += [ordered]@{
+            label = [string]$pendingSpecLabel.name
+            value = $name
+            labelUiElementIndex = [int]$pendingSpecLabel.index
+            valueUiElementIndex = [int]$summary.index
+            visible = $specVisible
+          }
+          $seenSpecs[$specKey] = $true
+        }
+      }
+
+      if (($null -eq $pageTitle) -and ($pendingSpecLabel.name -match 'Shorttext|Description|Designation|Descripci|Denominaci')) {
+        $pageTitle = $name
+      }
+    }
+
+    $pendingSpecLabel = $null
+    continue
+  }
+
+  $actionKind = Get-3dFinditActionKind $summary
+  if ($actionKind -eq 'login') {
+    $loginRequired = $true
+  }
+
+  if (($summary.controlType -eq 'ControlType.Hyperlink') -and ($null -ne $name) -and ($null -ne $urlCandidate) -and ($actionKind -ne 'login')) {
+    $linkVisible = -not [bool]$summary.isOffscreen
+    $linkKey = $name + '|' + $urlCandidate
+
+    if ((-not $seenLinks.ContainsKey($linkKey)) -and (($referenceLinks.Count -lt $maxLinks) -or ($maxLinks -le 0))) {
+      $referenceLinks += [ordered]@{
+        uiElementIndex = [int]$summary.index
+        title = $name
+        url = $urlCandidate
+        className = $summary.className
+        controlType = $summary.controlType
+        visible = $linkVisible
+      }
+      $seenLinks[$linkKey] = $true
+    }
+  }
+
+  $looksLikeAction = ($summary.controlType -eq 'ControlType.Button') -or
+    (($summary.controlType -eq 'ControlType.Hyperlink') -and ($actionKind -eq 'login')) -or
+    ($actionKind -eq 'send_to_cad') -or
+    ($actionKind -eq 'download')
+
+  if ($looksLikeAction) {
+    $actionVisible = -not [bool]$summary.isOffscreen
+    if ((-not $includeOffscreenActions) -and (-not $actionVisible)) {
+      continue
+    }
+
+    $actionName = if ($null -eq $name) { '' } else { $name }
+    $actionKey = ([string]$summary.index) + '|' + $actionName + '|' + $actionKind
+    if ((-not $seenActions.ContainsKey($actionKey)) -and (($visibleActions.Count -lt $maxActions) -or ($maxActions -le 0))) {
+      $visibleActions += [ordered]@{
+        uiElementIndex = [int]$summary.index
+        label = $name
+        actionKind = $actionKind
+        className = $summary.className
+        controlType = $summary.controlType
+        value = $summary.value
+        enabled = [bool]$summary.isEnabled
+        visible = $actionVisible
+      }
+      $seenActions[$actionKey] = $true
+    }
+  }
+}
+
+if (($maxSpecs -gt 0) -and ($specs.Count -gt $maxSpecs)) {
+  $specs = @($specs | Select-Object -First $maxSpecs)
+}
+
+$result = [ordered]@{
+  window = Get-DesktopWindowSummary $window
+  pageTitle = $pageTitle
+  pageUrl = $pageUrl
+  loginRequired = $loginRequired
+  specs = $specs
+  referenceLinks = $referenceLinks
+  visibleActions = $visibleActions
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 240000);
+}
+
+export async function invokeInventor3dFinditUiAction(
+  input: {
+    uiElementIndex?: number;
+    label?: string;
+    actionKind?: Inventor3dFinditUiActionKind;
+    visibleOnly?: boolean;
+  },
+): Promise<InventorCommandResult<{ window: DesktopUiWindowSummary; action: Inventor3dFinditUiActionSummary }>> {
+  const payload = JSON.stringify({
+    uiElementIndex: input.uiElementIndex ?? null,
+    label: input.label ?? null,
+    actionKind: input.actionKind ?? null,
+    visibleOnly: input.visibleOnly ?? true,
+  });
+
+  return runUiAutomationJson<{ window: DesktopUiWindowSummary; action: Inventor3dFinditUiActionSummary }>(`
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+
+if (($null -eq $payload.uiElementIndex) -and [string]::IsNullOrWhiteSpace([string]$payload.label) -and [string]::IsNullOrWhiteSpace([string]$payload.actionKind)) {
+  throw 'Debes indicar uiElementIndex, label o actionKind para localizar la accion de 3Dfindit.'
+}
+
+$window = Resolve-DesktopWindow '3Dfindit' 'pdllhost' $null
+$scope = $window
+
+try {
+  $docMatch = Resolve-DesktopMainWebArea $window
+  $scope = $docMatch.element
+} catch {
+}
+
+$all = $scope.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+$visibleOnly = if ($null -eq $payload.visibleOnly) { $true } else { [bool]$payload.visibleOnly }
+$requestedLabel = Get-NullableString $payload.label
+$requestedKind = Get-NullableString $payload.actionKind
+$candidates = @()
+
+function Get-3dFinditActionKind($summary) {
+  $name = if ($null -eq $summary.name) { '' } else { [string]$summary.name }
+  $className = if ($null -eq $summary.className) { '' } else { [string]$summary.className }
+  $value = if ($null -eq $summary.value) { '' } else { [string]$summary.value }
+  $haystack = ($name + ' ' + $className + ' ' + $value).ToLowerInvariant()
+
+  if ($haystack.Contains('/sso/authorize') -or
+      $haystack.Contains('continue to login') -or
+      $haystack.Contains('log-in') -or
+      $haystack.Contains('login') -or
+      $haystack.Contains('registrarse') -or
+      $haystack.Contains('register')) {
+    return 'login'
+  }
+
+  if ($haystack.Contains('send to cad') -or
+      $haystack.Contains('exporttocad') -or
+      $haystack.Contains('downloadbtn') -or
+      [string]::Equals($name, 'CAD', [System.StringComparison]::OrdinalIgnoreCase)) {
+    return 'send_to_cad'
+  }
+
+  if ($haystack.Contains('download') -or
+      $haystack.Contains('step') -or
+      $haystack.Contains('iges') -or
+      $haystack.Contains('sat') -or
+      $haystack.Contains('stl') -or
+      $haystack.Contains('obj') -or
+      $haystack.Contains('dwg') -or
+      $haystack.Contains('dxf') -or
+      $haystack.Contains('pdf')) {
+    return 'download'
+  }
+
+  if (($summary.controlType -eq 'ControlType.Button') -or [bool]$summary.canInvoke) {
+    return 'open'
+  }
+
+  return 'unknown'
+}
+
+for ($i = 0; $i -lt $all.Count; $i++) {
+  $candidate = $all.Item($i)
+  $summary = Get-DesktopElementSummary $candidate $i
+  $actionKind = Get-3dFinditActionKind $summary
+  $looksLikeAction = ($summary.controlType -eq 'ControlType.Button') -or
+    (($summary.controlType -eq 'ControlType.Hyperlink') -and ($actionKind -eq 'login')) -or
+    ($actionKind -eq 'send_to_cad') -or
+    ($actionKind -eq 'download')
+
+  if (-not $looksLikeAction) {
+    continue
+  }
+
+  if (($null -ne $payload.uiElementIndex) -and ([int]$payload.uiElementIndex -ne $i)) {
+    continue
+  }
+
+  if ($visibleOnly -and [bool]$summary.isOffscreen) {
+    continue
+  }
+
+  if (($null -ne $requestedLabel) -and (-not (Test-DesktopStringMatch $summary.name $requestedLabel))) {
+    continue
+  }
+
+  if (($null -ne $requestedKind) -and (-not [string]::Equals($actionKind, $requestedKind, [System.StringComparison]::OrdinalIgnoreCase))) {
+    continue
+  }
+
+  $candidates += [ordered]@{
+    element = $candidate
+    summary = $summary
+    actionKind = $actionKind
+  }
+}
+
+if ($candidates.Count -eq 0) {
+  throw 'No encontre una accion visible de 3Dfindit que coincida con el filtro indicado.'
+}
+
+$match = $null
+if (($null -ne $payload.uiElementIndex) -or ($candidates.Count -eq 1)) {
+  $match = $candidates[0]
+} else {
+  $exactLabelMatches = @()
+  if ($null -ne $requestedLabel) {
+    foreach ($candidate in $candidates) {
+      if ([string]::Equals((Get-NullableString $candidate.summary.name), $requestedLabel, [System.StringComparison]::OrdinalIgnoreCase)) {
+        $exactLabelMatches += $candidate
+      }
+    }
+  }
+
+  if ($exactLabelMatches.Count -eq 1) {
+    $match = $exactLabelMatches[0]
+  } else {
+    $candidateNames = @($candidates | Select-Object -First 6 | ForEach-Object {
+      if ($null -ne $_.summary.name) { $_.summary.name } else { "index=" + $_.summary.index }
+    })
+    throw ("La accion indicada es ambigua. Coincidencias: " + ($candidateNames -join ", "))
+  }
+}
+
+$element = $match.element
+
+try {
+  $invoke = $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+  $invoke.Invoke()
+} catch {
+  try {
+    $selection = $element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+    $selection.Select()
+  } catch {
+    throw 'La accion indicada no soporta InvokePattern ni SelectionItemPattern.'
+  }
+}
+
+$result = [ordered]@{
+  window = Get-DesktopWindowSummary $window
+  action = [ordered]@{
+    uiElementIndex = [int]$match.summary.index
+    label = Get-NullableString $match.summary.name
+    actionKind = [string]$match.actionKind
+    className = $match.summary.className
+    controlType = $match.summary.controlType
+    value = $match.summary.value
+    enabled = [bool]$match.summary.isEnabled
+    visible = -not [bool]$match.summary.isOffscreen
+  }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 240000);
 }
 
 export async function ensureInventorDocument(
