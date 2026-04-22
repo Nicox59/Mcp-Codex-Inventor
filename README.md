@@ -374,9 +374,23 @@ Lista los `3D sketches` de la pieza activa para reutilizar perfiles 3D, rails y 
 
 Inspecciona un `3D sketch` y devuelve cuantos `profiles3D` e `intersection curves` tiene antes de usarlo como seccion o rail de un loft.
 
+Ahora tambien expone por cada `profile3D`:
+
+- cantidad de `paths`
+- cuantos estan cerrados o abiertos
+- `wireCount`
+
+Esto sirve para detectar rapido si una seccion realmente puede entrar a un loft solido o si conviene pasar a `operation=surface`.
+
 ### `inventor_create_3d_intersection_curve`
 
 Crea un `3D sketch` a partir de la interseccion entre un body y un work plane. Es la via recomendada para sacar secciones guiadas desde un `IPT` de referencia y despues loftarlas con mas control.
+
+Si `createProfile=true`, ahora acepta `profileMode = auto|solid|surface`:
+
+- `auto` intenta primero un perfil 3D cerrado y si no puede cae a abierto
+- `solid` fuerza perfil cerrado
+- `surface` fuerza perfil abierto
 
 ### `inventor_rename_sketch`
 
@@ -664,9 +678,16 @@ Ahora acepta:
 - `sectionSketchNames` clasicos
 - `sectionReferences` para mezclar perfiles `planar` y `3d`
 - `sectionProfileMode = auto|solid|surface`
+- `operation = join|cut|intersect|new_body|surface`
 - `guideRails` para lofts guiados
 
 Esto es especialmente util cuando una forma anatomica o ergonomica no sale bien con loft libre entre dos perfiles simples.
+
+Comportamiento relevante:
+
+- si el loft no es `surface`, el MCP ahora prefiere resolver las secciones como perfiles cerrados
+- los `guideRails` se resuelven en modo de superficie para evitar usar perfiles cerrados por error como rail
+- cuando Inventor falla, el error ahora devuelve el detalle de secciones y rails resueltos para diagnosticar que sketch o profile rompio la operacion
 
 ### `inventor_edit_loft_feature`
 

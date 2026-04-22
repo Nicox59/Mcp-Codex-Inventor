@@ -27,7 +27,7 @@ const PDF_TRANSLATOR_ADDIN = "{0AC6FD96-2F4D-42CE-8BE0-8AEA580399E4}";
 export type InventorDocumentType = "part" | "assembly" | "drawing";
 export type InventorLengthUnits = "mm" | "cm" | "m" | "in" | "ft";
 export type InventorSketchPlane = "xy" | "xz" | "yz";
-export type InventorFeatureOperation = "join" | "cut" | "intersect" | "new_body";
+export type InventorFeatureOperation = "join" | "cut" | "intersect" | "new_body" | "surface";
 export type InventorExtentDirection = "positive" | "negative" | "symmetric";
 export type InventorRevolveAxis = "x" | "y" | "z" | string;
 export type InventorExportFormat = "step" | "stl" | "pdf";
@@ -1721,6 +1721,7 @@ export type InventorSweepEditInput = {
 };
 
 export type Inventor3dSketchType = "planar" | "3d";
+export type InventorLoftProfileMode = "auto" | "solid" | "surface";
 
 export type InventorLoftReferenceInput = {
   sketchName: string;
@@ -1732,7 +1733,7 @@ export type InventorLoftInput = {
   sectionSketchNames?: string[];
   profileIndices?: number[];
   sectionReferences?: InventorLoftReferenceInput[];
-  sectionProfileMode?: "auto" | "solid" | "surface";
+  sectionProfileMode?: InventorLoftProfileMode;
   guideRails?: InventorLoftReferenceInput[];
   operation?: InventorFeatureOperation;
   featureName?: string;
@@ -1744,8 +1745,10 @@ export type InventorLoftFeatureSummary = {
   sectionCount: number;
   sectionSketchNames: string[];
   sectionSketchTypes: Inventor3dSketchType[];
+  sectionProfileIndices: number[];
   guideRailCount: number;
   guideRailSketchNames: string[];
+  guideRailProfileIndices: number[];
   bodyCount: number;
 };
 
@@ -1754,7 +1757,7 @@ export type InventorLoftEditInput = {
   sectionSketchNames?: string[];
   profileIndices?: number[];
   sectionReferences?: InventorLoftReferenceInput[];
-  sectionProfileMode?: "auto" | "solid" | "surface";
+  sectionProfileMode?: InventorLoftProfileMode;
   guideRails?: InventorLoftReferenceInput[];
   operation?: InventorFeatureOperation;
 };
@@ -1770,8 +1773,20 @@ export type Inventor3dSketchSummary = {
   intersectionCurveCount: number;
 };
 
+export type Inventor3dSketchProfilePathSummary = {
+  index: number;
+  closed: boolean;
+  entityCount: number;
+};
+
 export type Inventor3dSketchProfileSummary = {
   index: number;
+  pathCount: number;
+  closedPathCount: number;
+  openPathCount: number;
+  allPathsClosed: boolean;
+  wireCount: number;
+  paths: Inventor3dSketchProfilePathSummary[];
 };
 
 export type Inventor3dSketchIntersectionCurveSummary = {
@@ -1786,6 +1801,7 @@ export type Inventor3dIntersectionCurveInput = {
   workPlaneName?: string;
   sketchName?: string;
   createProfile?: boolean;
+  profileMode?: InventorLoftProfileMode;
 };
 
 export type Inventor3dIntersectionCurveSummary = {
@@ -3030,6 +3046,7 @@ function Resolve-FeatureOperation([string]$operation) {
     'cut' { return [Inventor.PartFeatureOperationEnum]::kCutOperation }
     'intersect' { return [Inventor.PartFeatureOperationEnum]::kIntersectOperation }
     'new_body' { return [Inventor.PartFeatureOperationEnum]::kNewBodyOperation }
+    'surface' { return [Inventor.PartFeatureOperationEnum]::kSurfaceOperation }
     default { throw "Operacion de feature no soportada: $operation" }
   }
 }
@@ -3295,15 +3312,86 @@ function Get-3dSketchSummary($sketch) {
   }
 }
 
+function Get-3dSketchProfilePathSummary($profilePath, [int]$index) {
+  return [ordered]@{
+    index = $index
+    closed = [bool]$profilePath.Closed
+    entityCount = [int]$profilePath.Count
+  }
+}
+
+function Get-3dSketchProfileSummary($profile, [int]$index) {
+  $paths = @()
+  $closedPathCount = 0
+
+  for ($i = 1; $i -le $profile.Count; $i++) {
+    $pathSummary = Get-3dSketchProfilePathSummary ($profile.Item($i)) $i
+    $paths += $pathSummary
+
+    if ([bool]$pathSummary.closed) {
+      $closedPathCount++
+    }
+  }
+
+  $pathCount = [int]$paths.Count
+
+  return [ordered]@{
+    index = $index
+    pathCount = $pathCount
+    closedPathCount = $closedPathCount
+    openPathCount = ($pathCount - $closedPathCount)
+    allPathsClosed = ($pathCount -gt 0) -and ($closedPathCount -eq $pathCount)
+    wireCount = if ($null -eq $profile.Wires) { 0 } else { [int]$profile.Wires.Count }
+    paths = $paths
+  }
+}
+
+function New-3dSketchProfile($sketch, [string]$sketchName, [string]$profileMode) {
+  $mode = if ([string]::IsNullOrWhiteSpace($profileMode)) { 'auto' } else { ([string]$profileMode).ToLowerInvariant() }
+  $profile = $null
+
+  if (($mode -eq 'solid') -or ($mode -eq 'auto')) {
+    try {
+      $profile = $sketch.Profiles3D.AddClosed()
+    } catch {
+      if ($mode -eq 'solid') {
+        throw "No pude generar un profile 3D cerrado desde el 3D sketch '$sketchName'."
+      }
+    }
+  }
+
+  if (($null -eq $profile) -and (($mode -eq 'surface') -or ($mode -eq 'auto'))) {
+    try {
+      $profile = $sketch.Profiles3D.AddOpen()
+    } catch {
+      if ($mode -eq 'surface') {
+        throw "No pude generar un profile 3D abierto desde el 3D sketch '$sketchName'."
+      }
+    }
+  }
+
+  if ($null -eq $profile) {
+    throw "No pude generar un profile 3D utilizable desde el 3D sketch '$sketchName'."
+  }
+
+  return $profile
+}
+
 function Resolve-PlanarSketchProfile($componentDefinition, [string]$sketchName, [int]$profileIndex, [string]$profileMode) {
   $sketch = Resolve-PlanarSketch $componentDefinition $sketchName
 
   if ($sketch.Profiles.Count -ge $profileIndex) {
+    $profile = $sketch.Profiles.Item($profileIndex)
     return [ordered]@{
-      profile = $sketch.Profiles.Item($profileIndex)
+      profile = $profile
       sketchName = [string]$sketch.Name
       sketchType = 'planar'
       profileIndex = $profileIndex
+      pathCount = [int]$profile.Count
+      closedPathCount = $null
+      openPathCount = $null
+      allPathsClosed = $null
+      wireCount = $null
     }
   }
 
@@ -3311,7 +3399,7 @@ function Resolve-PlanarSketchProfile($componentDefinition, [string]$sketchName, 
     throw "El sketch '$sketchName' no tiene el profile index $profileIndex."
   }
 
-  $mode = if ([string]::IsNullOrWhiteSpace($profileMode)) { 'auto' } else { [string]$profileMode }
+  $mode = if ([string]::IsNullOrWhiteSpace($profileMode)) { 'auto' } else { ([string]$profileMode).ToLowerInvariant() }
   $profile = $null
 
   if (($mode -eq 'solid') -or ($mode -eq 'auto')) {
@@ -3343,59 +3431,102 @@ function Resolve-PlanarSketchProfile($componentDefinition, [string]$sketchName, 
     sketchName = [string]$sketch.Name
     sketchType = 'planar'
     profileIndex = 1
+    pathCount = [int]$profile.Count
+    closedPathCount = $null
+    openPathCount = $null
+    allPathsClosed = $null
+    wireCount = $null
   }
 }
 
-function Resolve-3dSketchProfile($componentDefinition, [string]$sketchName, [int]$profileIndex) {
+function Resolve-3dSketchProfile($componentDefinition, [string]$sketchName, [int]$profileIndex, [string]$profileMode) {
   $sketch = Resolve-3dSketch $componentDefinition $sketchName
+  $mode = if ([string]::IsNullOrWhiteSpace($profileMode)) { 'auto' } else { ([string]$profileMode).ToLowerInvariant() }
 
-  if ($sketch.Profiles3D.Count -lt $profileIndex) {
-    if ($profileIndex -ne 1) {
-      throw "El 3D sketch '$sketchName' no tiene el profile index $profileIndex."
+  if ($sketch.Profiles3D.Count -ge $profileIndex) {
+    $existingProfile = $sketch.Profiles3D.Item($profileIndex)
+    $existingSummary = Get-3dSketchProfileSummary $existingProfile $profileIndex
+
+    if (($mode -ne 'solid') -or [bool]$existingSummary.allPathsClosed) {
+      return [ordered]@{
+        profile = $existingProfile
+        sketchName = [string]$sketch.Name
+        sketchType = '3d'
+        profileIndex = $profileIndex
+        pathCount = [int]$existingSummary.pathCount
+        closedPathCount = [int]$existingSummary.closedPathCount
+        openPathCount = [int]$existingSummary.openPathCount
+        allPathsClosed = [bool]$existingSummary.allPathsClosed
+        wireCount = [int]$existingSummary.wireCount
+      }
     }
 
-    try {
-      $null = $sketch.Profiles3D.AddOpen()
-    } catch {
-      throw "No pude generar un profile 3D abierto desde el 3D sketch '$sketchName'."
+    if ($profileIndex -ne 1) {
+      throw "El 3D sketch '$sketchName' tiene un profile 3D abierto en el index $profileIndex. Para loft solido necesitas una seccion cerrada."
     }
   }
 
-  if ($sketch.Profiles3D.Count -lt $profileIndex) {
+  if ($profileIndex -ne 1) {
     throw "El 3D sketch '$sketchName' no tiene el profile index $profileIndex."
   }
 
+  $profile = New-3dSketchProfile $sketch $sketchName $mode
+  $actualProfileIndex = [int]$sketch.Profiles3D.Count
+  $profileSummary = Get-3dSketchProfileSummary $profile $actualProfileIndex
+
   return [ordered]@{
-    profile = $sketch.Profiles3D.Item($profileIndex)
+    profile = $profile
     sketchName = [string]$sketch.Name
     sketchType = '3d'
-    profileIndex = $profileIndex
+    profileIndex = $actualProfileIndex
+    pathCount = [int]$profileSummary.pathCount
+    closedPathCount = [int]$profileSummary.closedPathCount
+    openPathCount = [int]$profileSummary.openPathCount
+    allPathsClosed = [bool]$profileSummary.allPathsClosed
+    wireCount = [int]$profileSummary.wireCount
   }
 }
 
-function Resolve-LoftReference($componentDefinition, $reference, [string]$planarProfileMode) {
+function Resolve-LoftReference($componentDefinition, $reference, [string]$profileMode) {
   $sketchName = [string]$reference.sketchName
   $profileIndex = if ($null -eq $reference.profileIndex) { 1 } else { [int]$reference.profileIndex }
   $sketchType = if ([string]::IsNullOrWhiteSpace([string]$reference.sketchType)) { '' } else { ([string]$reference.sketchType).ToLowerInvariant() }
 
   switch ($sketchType) {
     'planar' {
-      return Resolve-PlanarSketchProfile $componentDefinition $sketchName $profileIndex $planarProfileMode
+      return Resolve-PlanarSketchProfile $componentDefinition $sketchName $profileIndex $profileMode
     }
     '3d' {
-      return Resolve-3dSketchProfile $componentDefinition $sketchName $profileIndex
+      return Resolve-3dSketchProfile $componentDefinition $sketchName $profileIndex $profileMode
     }
     '' {
       try {
-        return Resolve-PlanarSketchProfile $componentDefinition $sketchName $profileIndex $planarProfileMode
+        return Resolve-PlanarSketchProfile $componentDefinition $sketchName $profileIndex $profileMode
       } catch {
-        return Resolve-3dSketchProfile $componentDefinition $sketchName $profileIndex
+        return Resolve-3dSketchProfile $componentDefinition $sketchName $profileIndex $profileMode
       }
     }
     default {
       throw "Tipo de sketch no soportado para loft: '$sketchType'. Usa 'planar' o '3d'."
     }
   }
+}
+
+function Resolve-LoftSectionProfileMode([string]$sectionProfileMode, [string]$operationLabel) {
+  $normalizedMode = if ([string]::IsNullOrWhiteSpace($sectionProfileMode)) { 'auto' } else { $sectionProfileMode.ToLowerInvariant() }
+  if ($normalizedMode -ne 'auto') {
+    return $normalizedMode
+  }
+
+  if ([string]::IsNullOrWhiteSpace($operationLabel)) {
+    return 'solid'
+  }
+
+  if ($operationLabel.ToLowerInvariant() -eq 'surface') {
+    return 'surface'
+  }
+
+  return 'solid'
 }
 
 function Resolve-PathSketchEntity($sketch, [int]$pathEntityIndex) {
@@ -4644,6 +4775,7 @@ function Convert-FeatureOperationLabel($operation) {
     ([int][Inventor.PartFeatureOperationEnum]::kCutOperation) { return 'cut' }
     ([int][Inventor.PartFeatureOperationEnum]::kIntersectOperation) { return 'intersect' }
     ([int][Inventor.PartFeatureOperationEnum]::kNewBodyOperation) { return 'new_body' }
+    ([int][Inventor.PartFeatureOperationEnum]::kSurfaceOperation) { return 'surface' }
     default { return [string]$operation }
   }
 }
@@ -7548,9 +7680,7 @@ $profiles = @()
 $intersectionCurves = @()
 
 for ($i = 1; $i -le $sketch.Profiles3D.Count; $i++) {
-  $profiles += [ordered]@{
-    index = $i
-  }
+  $profiles += Get-3dSketchProfileSummary ($sketch.Profiles3D.Item($i)) $i
 }
 
 for ($i = 1; $i -le $sketch.IntersectionCurves.Count; $i++) {
@@ -7590,6 +7720,7 @@ export async function createInventor3dIntersectionCurve(
     workPlaneName: input.workPlaneName ?? null,
     sketchName: input.sketchName ?? null,
     createProfile: input.createProfile ?? true,
+    profileMode: input.profileMode ?? "auto",
   });
 
   return runInventorJson<Inventor3dIntersectionCurveSummary>(`
@@ -7603,6 +7734,7 @@ $componentDefinition = $doc.ComponentDefinition
 $bodyIndex = [int]$payload.bodyIndex
 $body = Get-BodyRequired $componentDefinition $bodyIndex
 $workPlane = Resolve-WorkPlane $componentDefinition ([string]$payload.plane) ([string]$payload.workPlaneName)
+$profileMode = if ([string]::IsNullOrWhiteSpace([string]$payload.profileMode)) { 'auto' } else { ([string]$payload.profileMode).ToLowerInvariant() }
 $sketch = $componentDefinition.Sketches3D.Add()
 
 if (-not [string]::IsNullOrWhiteSpace([string]$payload.sketchName)) {
@@ -7614,7 +7746,7 @@ $createdProfile = $false
 
 if ($null -eq $payload.createProfile -or [bool]$payload.createProfile) {
   try {
-    $null = $sketch.Profiles3D.AddOpen()
+    $null = New-3dSketchProfile $sketch ([string]$sketch.Name) $profileMode
     $createdProfile = $true
   } catch {
     $createdProfile = $false
@@ -7623,9 +7755,7 @@ if ($null -eq $payload.createProfile -or [bool]$payload.createProfile) {
 
 $profiles = @()
 for ($i = 1; $i -le $sketch.Profiles3D.Count; $i++) {
-  $profiles += [ordered]@{
-    index = $i
-  }
+  $profiles += Get-3dSketchProfileSummary ($sketch.Profiles3D.Item($i)) $i
 }
 
 $intersectionCurves = @()
@@ -14435,6 +14565,8 @@ $componentDefinition = $doc.ComponentDefinition
 $sections = $app.TransientObjects.CreateObjectCollection()
 $sectionReferences = @()
 $sectionProfileMode = if ([string]::IsNullOrWhiteSpace([string]$payload.sectionProfileMode)) { 'auto' } else { [string]$payload.sectionProfileMode }
+$operationLabel = if ([string]::IsNullOrWhiteSpace($payload.operation)) { 'new_body' } else { [string]$payload.operation }
+$effectiveSectionProfileMode = Resolve-LoftSectionProfileMode ([string]$sectionProfileMode) ([string]$operationLabel)
 
 if (($null -ne $payload.sectionReferences) -and ($payload.sectionReferences.Count -gt 0)) {
   foreach ($reference in $payload.sectionReferences) {
@@ -14459,34 +14591,70 @@ if (($null -ne $payload.sectionReferences) -and ($payload.sectionReferences.Coun
 $sectionCount = [int]$sectionReferences.Count
 $resolvedSectionSketchNames = @()
 $resolvedSectionSketchTypes = @()
+$resolvedSectionProfileIndices = @()
 $guideRailSketchNames = @()
+$guideRailProfileIndices = @()
 
 if ($sectionCount -lt 2) {
   throw 'Debes indicar al menos dos secciones para el loft.'
 }
 
 for ($i = 0; $i -lt $sectionCount; $i++) {
-  $resolvedReference = Resolve-LoftReference $componentDefinition $sectionReferences[$i] $sectionProfileMode
+  try {
+    $resolvedReference = Resolve-LoftReference $componentDefinition $sectionReferences[$i] $effectiveSectionProfileMode
+  } catch {
+    throw "No pude resolver la seccion $($i + 1) del loft. $($_.Exception.Message)"
+  }
+
   $sections.Add($resolvedReference.profile) | Out-Null
   $resolvedSectionSketchNames += [string]$resolvedReference.sketchName
   $resolvedSectionSketchTypes += [string]$resolvedReference.sketchType
+  $resolvedSectionProfileIndices += [int]$resolvedReference.profileIndex
 }
 
-$operationLabel = if ([string]::IsNullOrWhiteSpace($payload.operation)) { 'new_body' } else { [string]$payload.operation }
 $loftDefinition = $componentDefinition.Features.LoftFeatures.CreateLoftDefinition(
   $sections,
   (Resolve-FeatureOperation $operationLabel)
 )
 
 if (($null -ne $payload.guideRails) -and ($payload.guideRails.Count -gt 0)) {
-  foreach ($railReference in $payload.guideRails) {
-    $resolvedRail = Resolve-LoftReference $componentDefinition $railReference 'auto'
+  for ($i = 0; $i -lt $payload.guideRails.Count; $i++) {
+    $railReference = $payload.guideRails[$i]
+
+    try {
+      $resolvedRail = Resolve-LoftReference $componentDefinition $railReference 'surface'
+    } catch {
+      throw "No pude resolver el rail $($i + 1) del loft. $($_.Exception.Message)"
+    }
+
     $null = $loftDefinition.LoftRails.Add($resolvedRail.profile)
     $guideRailSketchNames += [string]$resolvedRail.sketchName
+    $guideRailProfileIndices += [int]$resolvedRail.profileIndex
   }
 }
 
-$feature = $componentDefinition.Features.LoftFeatures.Add($loftDefinition)
+try {
+  $feature = $componentDefinition.Features.LoftFeatures.Add($loftDefinition)
+} catch {
+  $sectionDiagnostics = @()
+  for ($i = 0; $i -lt $resolvedSectionSketchNames.Count; $i++) {
+    $sectionDiagnostics += "[$($i + 1)] $($resolvedSectionSketchNames[$i]) [$($resolvedSectionSketchTypes[$i])] profile=$($resolvedSectionProfileIndices[$i])"
+  }
+
+  $railDiagnostics = @()
+  for ($i = 0; $i -lt $guideRailSketchNames.Count; $i++) {
+    $railDiagnostics += "[$($i + 1)] $($guideRailSketchNames[$i]) profile=$($guideRailProfileIndices[$i])"
+  }
+
+  $hint = ''
+  if ($effectiveSectionProfileMode -ne 'surface') {
+    $hint = " Revisa que cada seccion sea cerrada y que no mezcle multiples loops ambiguos; si la intencion es una solevacion de superficie usa operation='surface'."
+  } else {
+    $hint = " Revisa que las secciones y rails se crucen en orden consistente y que los rails intersecten todas las secciones."
+  }
+
+  throw "No pude crear la solevacion. $($_.Exception.Message) Operacion=$operationLabel, sectionProfileMode=$effectiveSectionProfileMode. Secciones: $($sectionDiagnostics -join '; '). Rails: $($railDiagnostics -join '; ').$hint"
+}
 
 if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
   $feature.Name = [string]$payload.featureName
@@ -14500,8 +14668,10 @@ $result = [ordered]@{
     sectionCount = $sectionCount
     sectionSketchNames = $resolvedSectionSketchNames
     sectionSketchTypes = $resolvedSectionSketchTypes
+    sectionProfileIndices = $resolvedSectionProfileIndices
     guideRailCount = $guideRailSketchNames.Count
     guideRailSketchNames = $guideRailSketchNames
+    guideRailProfileIndices = $guideRailProfileIndices
     bodyCount = [int]$componentDefinition.SurfaceBodies.Count
   }
 }
@@ -14556,19 +14726,27 @@ if ($sectionCount -lt 2) {
 $sections = $app.TransientObjects.CreateObjectCollection()
 $resolvedSectionSketchNames = @()
 $resolvedSectionSketchTypes = @()
+$resolvedSectionProfileIndices = @()
 $guideRailSketchNames = @()
-
-for ($i = 0; $i -lt $sectionCount; $i++) {
-  $resolvedReference = Resolve-LoftReference $componentDefinition $sectionReferences[$i] $sectionProfileMode
-  $sections.Add($resolvedReference.profile) | Out-Null
-  $resolvedSectionSketchNames += [string]$resolvedReference.sketchName
-  $resolvedSectionSketchTypes += [string]$resolvedReference.sketchType
-}
-
+$guideRailProfileIndices = @()
 $operationLabel = if ([string]::IsNullOrWhiteSpace($payload.operation)) {
   Convert-FeatureOperationLabel $feature.Operation
 } else {
   [string]$payload.operation
+}
+$effectiveSectionProfileMode = Resolve-LoftSectionProfileMode ([string]$sectionProfileMode) ([string]$operationLabel)
+
+for ($i = 0; $i -lt $sectionCount; $i++) {
+  try {
+    $resolvedReference = Resolve-LoftReference $componentDefinition $sectionReferences[$i] $effectiveSectionProfileMode
+  } catch {
+    throw "No pude resolver la seccion $($i + 1) del loft. $($_.Exception.Message)"
+  }
+
+  $sections.Add($resolvedReference.profile) | Out-Null
+  $resolvedSectionSketchNames += [string]$resolvedReference.sketchName
+  $resolvedSectionSketchTypes += [string]$resolvedReference.sketchType
+  $resolvedSectionProfileIndices += [int]$resolvedReference.profileIndex
 }
 $definition = $componentDefinition.Features.LoftFeatures.CreateLoftDefinition(
   $sections,
@@ -14576,14 +14754,43 @@ $definition = $componentDefinition.Features.LoftFeatures.CreateLoftDefinition(
 )
 
 if (($null -ne $payload.guideRails) -and ($payload.guideRails.Count -gt 0)) {
-  foreach ($railReference in $payload.guideRails) {
-    $resolvedRail = Resolve-LoftReference $componentDefinition $railReference 'auto'
+  for ($i = 0; $i -lt $payload.guideRails.Count; $i++) {
+    $railReference = $payload.guideRails[$i]
+
+    try {
+      $resolvedRail = Resolve-LoftReference $componentDefinition $railReference 'surface'
+    } catch {
+      throw "No pude resolver el rail $($i + 1) del loft. $($_.Exception.Message)"
+    }
+
     $null = $definition.LoftRails.Add($resolvedRail.profile)
     $guideRailSketchNames += [string]$resolvedRail.sketchName
+    $guideRailProfileIndices += [int]$resolvedRail.profileIndex
   }
 }
 
-$feature.Definition = $definition
+try {
+  $feature.Definition = $definition
+} catch {
+  $sectionDiagnostics = @()
+  for ($i = 0; $i -lt $resolvedSectionSketchNames.Count; $i++) {
+    $sectionDiagnostics += "[$($i + 1)] $($resolvedSectionSketchNames[$i]) [$($resolvedSectionSketchTypes[$i])] profile=$($resolvedSectionProfileIndices[$i])"
+  }
+
+  $railDiagnostics = @()
+  for ($i = 0; $i -lt $guideRailSketchNames.Count; $i++) {
+    $railDiagnostics += "[$($i + 1)] $($guideRailSketchNames[$i]) profile=$($guideRailProfileIndices[$i])"
+  }
+
+  $hint = ''
+  if ($effectiveSectionProfileMode -ne 'surface') {
+    $hint = " Revisa que cada seccion sea cerrada y que no mezcle multiples loops ambiguos; si la intencion es una solevacion de superficie usa operation='surface'."
+  } else {
+    $hint = " Revisa que las secciones y rails se crucen en orden consistente y que los rails intersecten todas las secciones."
+  }
+
+  throw "No pude editar la solevacion. $($_.Exception.Message) Operacion=$operationLabel, sectionProfileMode=$effectiveSectionProfileMode. Secciones: $($sectionDiagnostics -join '; '). Rails: $($railDiagnostics -join '; ').$hint"
+}
 $effectiveOperationLabel = Convert-FeatureOperationLabel $feature.Operation
 
 $result = [ordered]@{
@@ -14594,8 +14801,10 @@ $result = [ordered]@{
     sectionCount = $resolvedSectionSketchNames.Count
     sectionSketchNames = $resolvedSectionSketchNames
     sectionSketchTypes = $resolvedSectionSketchTypes
+    sectionProfileIndices = $resolvedSectionProfileIndices
     guideRailCount = $guideRailSketchNames.Count
     guideRailSketchNames = $guideRailSketchNames
+    guideRailProfileIndices = $guideRailProfileIndices
     bodyCount = [int]$componentDefinition.SurfaceBodies.Count
   }
 }

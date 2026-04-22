@@ -189,6 +189,16 @@ const inventor3dSketchSummarySchema = z.object({
 });
 const inventor3dSketchProfileSchema = z.object({
     index: z.number(),
+    pathCount: z.number(),
+    closedPathCount: z.number(),
+    openPathCount: z.number(),
+    allPathsClosed: z.boolean(),
+    wireCount: z.number(),
+    paths: z.array(z.object({
+        index: z.number(),
+        closed: z.boolean(),
+        entityCount: z.number(),
+    })),
 });
 const inventor3dSketchIntersectionCurveSchema = z.object({
     index: z.number(),
@@ -2831,11 +2841,14 @@ server.registerTool("inventor_inspect_3d_sketch", {
     },
 }, async ({ sketchName }) => {
     const { result } = await inspectInventor3dSketch(sketchName);
+    const profileSummary = result.profiles.length === 0
+        ? "sin profiles3D"
+        : result.profiles.map((profile) => `p${profile.index}: ${profile.pathCount} paths, ${profile.closedPathCount} cerrados`).join("; ");
     return {
         content: [
             {
                 type: "text",
-                text: `${result.sketch.name}: ${result.sketch.profileCount} profiles3D, ${result.sketch.intersectionCurveCount} curvas de interseccion y ${result.sketch.entityCount} entidades 3D`,
+                text: `${result.sketch.name}: ${result.sketch.profileCount} profiles3D, ${result.sketch.intersectionCurveCount} curvas de interseccion y ${result.sketch.entityCount} entidades 3D. ${profileSummary}`,
             },
         ],
         structuredContent: result,
@@ -2850,6 +2863,7 @@ server.registerTool("inventor_create_3d_intersection_curve", {
         workPlaneName: z.string().optional(),
         sketchName: z.string().optional(),
         createProfile: z.boolean().default(true).optional(),
+        profileMode: z.enum(["auto", "solid", "surface"]).default("auto").optional(),
     },
     outputSchema: {
         document: inventorDocumentSummarySchema,
@@ -2860,13 +2874,14 @@ server.registerTool("inventor_create_3d_intersection_curve", {
         profiles: z.array(inventor3dSketchProfileSchema),
         intersectionCurves: z.array(inventor3dSketchIntersectionCurveSchema),
     },
-}, async ({ bodyIndex = 1, plane = "xy", workPlaneName, sketchName, createProfile = true }) => {
+}, async ({ bodyIndex = 1, plane = "xy", workPlaneName, sketchName, createProfile = true, profileMode = "auto" }) => {
     const { result } = await createInventor3dIntersectionCurve({
         bodyIndex,
         plane,
         workPlaneName,
         sketchName,
         createProfile,
+        profileMode,
     });
     return {
         content: [
@@ -4819,7 +4834,7 @@ server.registerTool("inventor_create_loft", {
         sectionReferences: z.array(inventorLoftReferenceSchema).min(2).optional(),
         sectionProfileMode: z.enum(["auto", "solid", "surface"]).default("auto").optional(),
         guideRails: z.array(inventorLoftReferenceSchema).optional(),
-        operation: z.enum(["join", "cut", "intersect", "new_body"]).default("new_body"),
+        operation: z.enum(["join", "cut", "intersect", "new_body", "surface"]).default("new_body"),
         featureName: z.string().optional(),
     },
     outputSchema: {
@@ -4830,8 +4845,10 @@ server.registerTool("inventor_create_loft", {
             sectionCount: z.number(),
             sectionSketchNames: z.array(z.string()),
             sectionSketchTypes: z.array(z.enum(["planar", "3d"])),
+            sectionProfileIndices: z.array(z.number()),
             guideRailCount: z.number(),
             guideRailSketchNames: z.array(z.string()),
+            guideRailProfileIndices: z.array(z.number()),
             bodyCount: z.number(),
         }),
     },
@@ -4865,7 +4882,7 @@ server.registerTool("inventor_edit_loft_feature", {
         sectionReferences: z.array(inventorLoftReferenceSchema).min(2).optional(),
         sectionProfileMode: z.enum(["auto", "solid", "surface"]).default("auto").optional(),
         guideRails: z.array(inventorLoftReferenceSchema).optional(),
-        operation: z.enum(["join", "cut", "intersect", "new_body"]).optional(),
+        operation: z.enum(["join", "cut", "intersect", "new_body", "surface"]).optional(),
     },
     outputSchema: {
         document: inventorDocumentSummarySchema,
@@ -4875,8 +4892,10 @@ server.registerTool("inventor_edit_loft_feature", {
             sectionCount: z.number(),
             sectionSketchNames: z.array(z.string()),
             sectionSketchTypes: z.array(z.enum(["planar", "3d"])),
+            sectionProfileIndices: z.array(z.number()),
             guideRailCount: z.number(),
             guideRailSketchNames: z.array(z.string()),
+            guideRailProfileIndices: z.array(z.number()),
             bodyCount: z.number(),
         }),
     },
@@ -7364,6 +7383,8 @@ Estas reglas se aplican a TODAS las operaciones de Inventor en esta sesion.
 - Para formas que cambian por secciones (carcasas, morros): usa inventor_create_loft entre perfiles curvos.
 - Si ya existe un body de referencia usable y la forma tiene labios, cavidades o relieves suaves: primero extrae secciones con inventor_create_3d_intersection_curve.
 - Para labios o relieves organicos, prefiere loft por secciones y, si hace falta controlar el borde, usa guideRails en vez de cilindros o extrusiones simples.
+- Si inspeccionas un 3D sketch y ves paths abiertos o no planares, no fuerces un loft solido: usa inventor_create_loft con operation=surface o rehace la seccion para cerrarla.
+- Si un 3D sketch devuelve multiples paths ambiguos, asume riesgo alto de fallo en el loft y aisla mejor la seccion antes de seguir.
 - Para paredes suaves: construye la forma externa lisa (revolve/loft/sweep) y luego aplica shell.
 - Perfiles 2D suaves: circle, arc, ellipse, fit_spline, control_point_spline — NO cadenas de lineas.
 - Si una silueta ya tiene segmentos rectos, reemplazalos por arcos/splines antes de extruir.
