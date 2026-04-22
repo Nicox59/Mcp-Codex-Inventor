@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { getDefaultMultimodalModel, getMultimodalProvider } from "./openai.js";
-import { activateInventorAddIn, addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPlanePlanePoint, createInventorWorkPlaneThreePoints, createInventorWorkPlaneTwoPlanes, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, executeInventorCommand, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, importInventorMeshFile, inspectDesktopWindow, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventor3dFinditUiPage, inspectInventorActiveDocument, invokeDesktopElement, invokeInventor3dFinditUiAction, listDesktopWindows, listInventorAddIns, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorControlDefinitions, listInventorDocuments, listInventorMeshFeatureSets, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, listInventor3dFinditUiResults, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventor3dFinditUiResult, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, searchInventor3dFinditUi, setDesktopElementValue, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
+import { activateInventorAddIn, addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventor3dIntersectionCurve, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPlanePlanePoint, createInventorWorkPlaneThreePoints, createInventorWorkPlaneTwoPlanes, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, executeInventorCommand, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, importInventorMeshFile, inspectDesktopWindow, inspectInventor3dSketch, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventor3dFinditUiPage, inspectInventorActiveDocument, invokeDesktopElement, invokeInventor3dFinditUiAction, listDesktopWindows, listInventor3dSketches, listInventorAddIns, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorControlDefinitions, listInventorDocuments, listInventorMeshFeatureSets, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, listInventor3dFinditUiResults, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventor3dFinditUiResult, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, searchInventor3dFinditUi, setDesktopElementValue, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
 const defaultMultimodalProvider = getMultimodalProvider();
 const defaultMultimodalModel = getDefaultMultimodalModel(defaultMultimodalProvider);
 const vector3Schema = z.tuple([z.number(), z.number(), z.number()]);
@@ -176,6 +176,29 @@ const inventorSketchSummarySchema = z.object({
     planeName: z.string(),
     entityCount: z.number(),
     profilesCount: z.number(),
+});
+const inventor3dSketchSummarySchema = z.object({
+    name: z.string(),
+    entityCount: z.number(),
+    profileCount: z.number(),
+    lineCount: z.number(),
+    splineCount: z.number(),
+    controlPointSplineCount: z.number(),
+    fixedSplineCount: z.number(),
+    intersectionCurveCount: z.number(),
+});
+const inventor3dSketchProfileSchema = z.object({
+    index: z.number(),
+});
+const inventor3dSketchIntersectionCurveSchema = z.object({
+    index: z.number(),
+    name: z.string().nullable(),
+    sketchEntityCount: z.number(),
+});
+const inventorLoftReferenceSchema = z.object({
+    sketchName: z.string().min(1),
+    sketchType: z.enum(["planar", "3d"]).optional(),
+    profileIndex: z.number().int().positive().optional(),
 });
 const inventorSketchLineSchema = z.object({
     index: z.number(),
@@ -2773,6 +2796,88 @@ server.registerTool("inventor_inspect_sketch", {
         structuredContent: result,
     };
 });
+server.registerTool("inventor_list_3d_sketches", {
+    title: "Inventor List 3D Sketches",
+    description: "Lista los 3D sketches de la pieza activa para reutilizar perfiles 3D, rails y secciones extraidas del cuerpo de referencia.",
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketches: z.array(inventor3dSketchSummarySchema),
+    },
+}, async () => {
+    const { result } = await listInventor3dSketches();
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.sketches.length === 0
+                    ? "La pieza activa no tiene 3D sketches."
+                    : result.sketches.map((sketch) => `${sketch.name}: ${sketch.profileCount} profiles3D, ${sketch.intersectionCurveCount} curvas de interseccion`).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_inspect_3d_sketch", {
+    title: "Inventor Inspect 3D Sketch",
+    description: "Inspecciona un 3D sketch para ver cuantos profiles3D e intersection curves tiene antes de usarlo como rail o seccion de loft.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventor3dSketchSummarySchema,
+        profiles: z.array(inventor3dSketchProfileSchema),
+        intersectionCurves: z.array(inventor3dSketchIntersectionCurveSchema),
+    },
+}, async ({ sketchName }) => {
+    const { result } = await inspectInventor3dSketch(sketchName);
+    return {
+        content: [
+            {
+                type: "text",
+                text: `${result.sketch.name}: ${result.sketch.profileCount} profiles3D, ${result.sketch.intersectionCurveCount} curvas de interseccion y ${result.sketch.entityCount} entidades 3D`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_3d_intersection_curve", {
+    title: "Inventor Create 3D Intersection Curve",
+    description: "Crea un 3D sketch a partir de la interseccion entre un body y un work plane para extraer secciones guiadas desde un modelo de referencia.",
+    inputSchema: {
+        bodyIndex: z.number().int().positive().default(1),
+        plane: z.enum(["xy", "xz", "yz"]).default("xy").optional(),
+        workPlaneName: z.string().optional(),
+        sketchName: z.string().optional(),
+        createProfile: z.boolean().default(true).optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventor3dSketchSummarySchema,
+        bodyIndex: z.number(),
+        workPlaneName: z.string(),
+        createdProfile: z.boolean(),
+        profiles: z.array(inventor3dSketchProfileSchema),
+        intersectionCurves: z.array(inventor3dSketchIntersectionCurveSchema),
+    },
+}, async ({ bodyIndex = 1, plane = "xy", workPlaneName, sketchName, createProfile = true }) => {
+    const { result } = await createInventor3dIntersectionCurve({
+        bodyIndex,
+        plane,
+        workPlaneName,
+        sketchName,
+        createProfile,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `3D sketch creado: ${result.sketch.name} sobre ${result.workPlaneName} con ${result.profiles.length} profiles3D y ${result.intersectionCurves.length} curvas de interseccion`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
 server.registerTool("inventor_rename_sketch", {
     title: "Inventor Rename Sketch",
     description: "Renombra un sketch existente para estabilizar las referencias entre iteraciones.",
@@ -4707,10 +4812,13 @@ server.registerTool("inventor_edit_sweep_feature", {
 });
 server.registerTool("inventor_create_loft", {
     title: "Inventor Create Loft",
-    description: "Genera una solevacion 3D a partir de dos o mas perfiles existentes en sketches.",
+    description: "Genera una solevacion 3D a partir de dos o mas secciones, con soporte para profiles 2D/3D y rails guia.",
     inputSchema: {
-        sectionSketchNames: z.array(z.string().min(1)).min(2),
+        sectionSketchNames: z.array(z.string().min(1)).min(2).optional(),
         profileIndices: z.array(z.number().int().positive()).optional(),
+        sectionReferences: z.array(inventorLoftReferenceSchema).min(2).optional(),
+        sectionProfileMode: z.enum(["auto", "solid", "surface"]).default("auto").optional(),
+        guideRails: z.array(inventorLoftReferenceSchema).optional(),
         operation: z.enum(["join", "cut", "intersect", "new_body"]).default("new_body"),
         featureName: z.string().optional(),
     },
@@ -4721,13 +4829,19 @@ server.registerTool("inventor_create_loft", {
             operation: z.string(),
             sectionCount: z.number(),
             sectionSketchNames: z.array(z.string()),
+            sectionSketchTypes: z.array(z.enum(["planar", "3d"])),
+            guideRailCount: z.number(),
+            guideRailSketchNames: z.array(z.string()),
             bodyCount: z.number(),
         }),
     },
-}, async ({ sectionSketchNames, profileIndices, operation = "new_body", featureName }) => {
+}, async ({ sectionSketchNames, profileIndices, sectionReferences, sectionProfileMode = "auto", guideRails, operation = "new_body", featureName }) => {
     const { result } = await createInventorLoft({
         sectionSketchNames,
         profileIndices,
+        sectionReferences,
+        sectionProfileMode,
+        guideRails,
         operation,
         featureName,
     });
@@ -4735,7 +4849,7 @@ server.registerTool("inventor_create_loft", {
         content: [
             {
                 type: "text",
-                text: `Solevacion creada: ${result.feature.name}`,
+                text: `Solevacion creada: ${result.feature.name} (${result.feature.sectionCount} secciones, ${result.feature.guideRailCount} rails)`,
             },
         ],
         structuredContent: result,
@@ -4743,11 +4857,14 @@ server.registerTool("inventor_create_loft", {
 });
 server.registerTool("inventor_edit_loft_feature", {
     title: "Inventor Edit Loft Feature",
-    description: "Edita las secciones y la operacion de una solevacion existente sin recrear la pieza.",
+    description: "Edita las secciones, rails y operacion de una solevacion existente sin recrear la pieza.",
     inputSchema: {
         featureName: z.string().min(1),
-        sectionSketchNames: z.array(z.string().min(1)).min(2),
+        sectionSketchNames: z.array(z.string().min(1)).min(2).optional(),
         profileIndices: z.array(z.number().int().positive()).optional(),
+        sectionReferences: z.array(inventorLoftReferenceSchema).min(2).optional(),
+        sectionProfileMode: z.enum(["auto", "solid", "surface"]).default("auto").optional(),
+        guideRails: z.array(inventorLoftReferenceSchema).optional(),
         operation: z.enum(["join", "cut", "intersect", "new_body"]).optional(),
     },
     outputSchema: {
@@ -4757,21 +4874,27 @@ server.registerTool("inventor_edit_loft_feature", {
             operation: z.string().nullable(),
             sectionCount: z.number(),
             sectionSketchNames: z.array(z.string()),
+            sectionSketchTypes: z.array(z.enum(["planar", "3d"])),
+            guideRailCount: z.number(),
+            guideRailSketchNames: z.array(z.string()),
             bodyCount: z.number(),
         }),
     },
-}, async ({ featureName, sectionSketchNames, profileIndices, operation }) => {
+}, async ({ featureName, sectionSketchNames, profileIndices, sectionReferences, sectionProfileMode = "auto", guideRails, operation }) => {
     const { result } = await editInventorLoftFeature({
         featureName,
         sectionSketchNames,
         profileIndices,
+        sectionReferences,
+        sectionProfileMode,
+        guideRails,
         operation,
     });
     return {
         content: [
             {
                 type: "text",
-                text: `Solevacion editada: ${result.feature.name}`,
+                text: `Solevacion editada: ${result.feature.name} (${result.feature.sectionCount} secciones, ${result.feature.guideRailCount} rails)`,
             },
         ],
         structuredContent: result,
@@ -6651,7 +6774,9 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                             "Cuando necesites referencias de modelo, piezas comerciales o geometria guia, intenta primero add-ons integrados en Inventor como 3Dfindit u otros conectores instalados antes de salir a la web.",
                             "Si 3Dfindit esta disponible, prefiere inventor_3dfindit_find_reference, inventor_3dfindit_search_ui o inventor_3dfindit_geosearch antes de investigar en la web abierta.",
                             "Solo pasa a la web si el add-on no devuelve resultados utiles, queda bloqueado por login, no tiene la categoria necesaria o la referencia visible no sirve para el caso.",
+                            "Si el usuario ya proporciona un archivo nativo de Inventor como IPT o IAM y abre bien con cuerpos utilizables, esa pasa a ser la referencia principal para modelar o remodelar.",
                             "Si el usuario ya proporciona un archivo local STEP, IGES o SAT, intenta abrirlo con inventor_open_document antes de reconstruir la geometria desde cero, siempre que Inventor pueda traducirlo.",
+                            "Si ya existe un IPT o IAM usable de la misma pieza, no vuelvas a preferir STL u OBJ salvo que el usuario pida revisar la malla original por separado.",
                             "No uses fotos sueltas, renders, marketplaces, blogs ni videos de YouTube u otras plataformas como unica base para fijar dimensiones exactas.",
                             "Separa siempre medidas confirmadas de medidas estimadas. Si una medida no confirmada afecta ajuste, interfaz o funcionalidad, deten el modelado o declara el riesgo explicitamente.",
                             "Si el usuario entrega una malla STL u OBJ para guiar forma, no derives la pieza final solo desde la bounding box, una orientacion supuesta o medidas anatomicas genericas.",
@@ -6731,6 +6856,7 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                         "mcp-codex://inventor/benchmark-prompts"
                     ],
                     referencePolicy: {
+                        nativeInventorReferenceFormats: ["IPT", "IAM"],
                         meshReferenceWorkflow: [
                             "import_mesh_first",
                             "capture_views_or_sections",
@@ -6776,6 +6902,7 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                             "render_only_images"
                         ],
                         ifLocalNeutralCadProvided: "open_with_inventor_open_document_first",
+                        ifLocalInventorNativeProvided: "open_with_inventor_open_document_first_and_prefer_as_primary_reference",
                         preferredCadFormats: ["STEP", "IGES", "SAT"],
                         secondaryCadFormats: ["STL"]
                     },
@@ -7102,6 +7229,7 @@ server.registerResource("inventor-reference-policy", "mcp-codex://inventor/refer
                         "Compare against user reference images before remodeling",
                         "Stop if the shape match is weak or the orientation remains ambiguous"
                     ],
+                    nativeInventorReferenceFormats: ["IPT", "IAM"],
                     modelReferenceSearchOrder: [
                         "Inventor add-ons first, especially 3Dfindit or other installed supplier connectors",
                         "official manufacturer web or CAD portal",
@@ -7119,6 +7247,7 @@ server.registerResource("inventor-reference-policy", "mcp-codex://inventor/refer
                     disallowedAsPrimaryGeometryOrDimensionalSource: ["YouTube", "video platforms"],
                     notes: [
                         "Para referencias de modelo o piezas comerciales, primero intenta las integraciones dentro de Inventor antes de buscar en la web.",
+                        "Si ya tienes un IPT o IAM utilizable de la pieza, usalo como referencia principal antes que cualquier STL u OBJ de la misma fuente.",
                         "OBJ y STL sirven como guia visual secundaria; el problema suele ser el flujo de validacion de forma, no el formato en si.",
                         "STL puede servir como guia visual secundaria, pero no como base primaria para geometria lisa.",
                         "YouTube sirve para entender movimiento o montaje, no para fijar dimensiones exactas."
@@ -7164,7 +7293,7 @@ server.registerResource("inventor-benchmark-prompts", "mcp-codex://inventor/benc
                         {
                             id: "protruding_side_detail",
                             prompt: "agrega unos labios o rebordes que sobresalen de un cuerpo base curvo",
-                            shouldUse: ["yz_or_xz_sketch", "inventor_create_work_plane_plane_point_or_three_points", "inventor_create_loft_or_sweep_or_rib"],
+                            shouldUse: ["yz_or_xz_sketch", "inventor_create_work_plane_plane_point_or_three_points", "inventor_create_3d_intersection_curve", "inventor_create_loft_or_sweep_or_rib"],
                             shouldAvoid: ["xy_only", "front_face_extrude_of_side_profile"],
                             passCriteria: ["detail follows intended side silhouette", "feature is not flattened into entry face"]
                         },
@@ -7222,6 +7351,8 @@ Estas reglas se aplican a TODAS las operaciones de Inventor en esta sesion.
 - No uses YouTube, renders, marketplaces ni blogs como fuente primaria de dimensiones.
 - Para referencias de modelo o geometria guia, intenta primero add-ons integrados en Inventor como 3Dfindit o conectores equivalentes.
 - Solo pasa a la web si el add-on no encuentra nada util, queda bloqueado por login o devuelve referencias que no sirven para el caso.
+- Si el usuario ya entrega un archivo nativo de Inventor como .ipt o .iam que abre bien y contiene cuerpos utilizables, esa pasa a ser la referencia principal.
+- Si existe un .ipt/.iam usable, no vuelvas a preferir STL/OBJ de la misma pieza salvo que el usuario pida revisar la malla original.
 - Si la referencia externa llega como STL, OBJ o malla generada por IA, usala como guia visual de forma, no como fuente primaria de cotas exactas.
 - NO fijes una forma final solo a partir de la bounding box, la orientacion supuesta o medidas anatomicas genericas sacadas de la web.
 - Si el usuario entrega una malla STL/OBJ para guiar forma, primero importa la malla, captura vistas y valida que se parezca al objetivo antes de remodelar.
@@ -7231,6 +7362,8 @@ Estas reglas se aplican a TODAS las operaciones de Inventor en esta sesion.
 - NUNCA aproximes domos, cupulas o blends con cadenas de lineas rectas.
 - Para formas axialmente simetricas (domos, tapas, botellas): usa inventor_revolve_sketch con perfil curvo.
 - Para formas que cambian por secciones (carcasas, morros): usa inventor_create_loft entre perfiles curvos.
+- Si ya existe un body de referencia usable y la forma tiene labios, cavidades o relieves suaves: primero extrae secciones con inventor_create_3d_intersection_curve.
+- Para labios o relieves organicos, prefiere loft por secciones y, si hace falta controlar el borde, usa guideRails en vez de cilindros o extrusiones simples.
 - Para paredes suaves: construye la forma externa lisa (revolve/loft/sweep) y luego aplica shell.
 - Perfiles 2D suaves: circle, arc, ellipse, fit_spline, control_point_spline — NO cadenas de lineas.
 - Si una silueta ya tiene segmentos rectos, reemplazalos por arcos/splines antes de extruir.

@@ -98,6 +98,7 @@ Estrategia recomendada para referencias de modelo:
 
 - primero intenta las integraciones dentro de Inventor, especialmente `3Dfindit`, con `inventor_3dfindit_find_reference`, `inventor_3dfindit_search_ui` o `inventor_3dfindit_geosearch`
 - si el add-in no arroja resultados utiles, queda bloqueado por login o la referencia no sirve, recien entonces pasa a web o a portales del fabricante
+- si ya tienes un `IPT` o `IAM` utilizable de la pieza, usalo como referencia principal antes que cualquier `STL` u `OBJ` de la misma fuente
 - si la referencia externa termina siendo `STL` u `OBJ`, tratala como guia visual secundaria y no como fuente primaria de cotas exactas
 - si el usuario entrega una malla IA o scan en `STL`/`OBJ`, primero importala, captura vistas y compara contra las imagenes de referencia antes de remodelar
 - no derives la forma final desde la bounding box o desde medidas web genericas si la malla todavia no fue validada visualmente
@@ -365,6 +366,18 @@ Lista los sketches de la pieza activa para elegir cual editar o reutilizar.
 
 Devuelve estado de restricciones, puntos, lineas, circulos, arcos, elipses, splines, textos, imagenes y sketch patterns existentes con indices por coleccion para editarlo.
 
+### `inventor_list_3d_sketches`
+
+Lista los `3D sketches` de la pieza activa para reutilizar perfiles 3D, rails y secciones extraidas desde un body de referencia.
+
+### `inventor_inspect_3d_sketch`
+
+Inspecciona un `3D sketch` y devuelve cuantos `profiles3D` e `intersection curves` tiene antes de usarlo como seccion o rail de un loft.
+
+### `inventor_create_3d_intersection_curve`
+
+Crea un `3D sketch` a partir de la interseccion entre un body y un work plane. Es la via recomendada para sacar secciones guiadas desde un `IPT` de referencia y despues loftarlas con mas control.
+
 ### `inventor_rename_sketch`
 
 Renombra un sketch existente para mantener referencias estables entre iteraciones.
@@ -388,8 +401,10 @@ Para esos casos, la prioridad recomendada es:
 1. usa `circle`, `arc`, `ellipse`, `elliptical_arc`, `fit_spline` o `control_point_spline` para la silueta
 2. si la pieza es de revolucion, usa `inventor_revolve_sketch`
 3. si cambia por secciones, usa `inventor_create_loft`
-4. si necesitas espesor, aplica `inventor_create_shell` despues de obtener la forma suave principal
-5. agrega `tangent`, `concentric`, `equal_radius` o `smooth` constraints para mantener continuidad entre curvas
+4. si tienes un body de referencia y necesitas seguir labios, cavidades o relieves, primero extrae secciones con `inventor_create_3d_intersection_curve`
+5. cuando la transicion lo pida, usa `inventor_create_loft` con `guideRails`
+6. si necesitas espesor, aplica `inventor_create_shell` despues de obtener la forma suave principal
+7. agrega `tangent`, `concentric`, `equal_radius` o `smooth` constraints para mantener continuidad entre curvas
 
 Para referencias externas:
 
@@ -642,11 +657,20 @@ No cambia la operacion del barrido; la API COM de Inventor 2026.2 dejo estable l
 
 ### `inventor_create_loft`
 
-Genera una solevacion 3D usando dos o mas perfiles existentes.
+Genera una solevacion 3D usando dos o mas secciones existentes.
+
+Ahora acepta:
+
+- `sectionSketchNames` clasicos
+- `sectionReferences` para mezclar perfiles `planar` y `3d`
+- `sectionProfileMode = auto|solid|surface`
+- `guideRails` para lofts guiados
+
+Esto es especialmente util cuando una forma anatomica o ergonomica no sale bien con loft libre entre dos perfiles simples.
 
 ### `inventor_edit_loft_feature`
 
-Edita las secciones de una solevacion existente y puede reconstruir su definicion en el mismo arbol de features.
+Edita las secciones y rails de una solevacion existente y puede reconstruir su definicion en el mismo arbol de features.
 
 ### `inventor_create_rib`
 
