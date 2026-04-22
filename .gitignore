@@ -3,3 +3,6 @@ dist/
 .env
 OldVersions/
 tmp_*
+.claude/settings.json
+CLAUDE.md
+scripts/inject-playbook.cjs
