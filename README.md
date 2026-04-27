@@ -44,9 +44,79 @@ Inventor se expone con estas capacidades:
 ## Requisitos
 
 - Node.js 18 o superior
+- Git
 - Codex CLI instalado
-- Autodesk Inventor instalado localmente
+- Autodesk Inventor instalado localmente en Windows
 - Ollama instalado localmente si quieres usar la capa multimodal por defecto
+
+## Instalacion en un computador nuevo
+
+Estos pasos sirven para alguien que acaba de recibir acceso al proyecto.
+
+1. Instala los requisitos anteriores: Git, Node.js 18 o superior, Codex CLI y Autodesk Inventor.
+2. Clona el repositorio:
+
+```bash
+git clone https://github.com/Nicox59/mcp-codex.git
+cd mcp-codex
+```
+
+3. Instala las dependencias exactas del proyecto:
+
+```bash
+npm ci
+```
+
+4. Crea la configuracion local desde el ejemplo:
+
+```cmd
+copy .env.example .env
+```
+
+En PowerShell tambien puedes usar:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+5. Edita `.env` solo si necesitas cambiar el proveedor multimodal. Para usar Ollama local puedes dejar o activar:
+
+```env
+MULTIMODAL_PROVIDER=ollama
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=qwen3-vl:30b
+```
+
+6. Compila el servidor MCP:
+
+```bash
+npm run build
+```
+
+7. Registra el MCP en Codex desde la raiz del repo:
+
+```powershell
+codex mcp add mcp-codex -- node "$PWD\dist\index.js"
+```
+
+Si prefieres dejar la ruta fija, reemplaza `$PWD` por la ruta completa del repositorio:
+
+```powershell
+codex mcp add mcp-codex -- node "C:\ruta\al\repo\mcp-codex\dist\index.js"
+```
+
+8. Abre Autodesk Inventor en el mismo usuario de Windows y prueba desde Codex:
+
+```text
+usa inventor_status y dime si Inventor esta conectado
+```
+
+Notas importantes:
+
+- Este proyecto es Node/TypeScript, por eso no usa `requirements.txt`. Las dependencias estan en `package.json` y `package-lock.json`.
+- Usa `npm ci` en computadores nuevos para reproducir exactamente las versiones bloqueadas.
+- Si cambias la ubicacion del repositorio, vuelve a registrar el MCP en Codex con la nueva ruta a `dist\index.js`.
+- Si actualizas el proyecto con `git pull`, ejecuta `npm ci` si cambiaron dependencias y luego `npm run build`.
 
 ## Instalar dependencias
 ```bash
