@@ -266,11 +266,11 @@ Invoca o enfoca un control accesible del escritorio, por ejemplo un boton o enla
 
 ### `inventor_3dfindit_search_ui`
 
-Abre `3Dfindit`, escribe un texto en la caja de busqueda y dispara la busqueda desde la propia interfaz.
+Abre `3Dfindit`, limpia terminos previos de la barra de busqueda, escribe un texto y dispara la busqueda desde la propia interfaz.
 
 ### `inventor_3dfindit_list_ui_results`
 
-Lee los resultados visibles de `3Dfindit` desde la WebView embebida.
+Lee los resultados visibles de `3Dfindit` desde la WebView embebida. Si la pagina mezcla catalogos/fabricantes y piezas, prioriza resultados de pieza (`digitaltwin`) antes que catalogos.
 
 ### `inventor_3dfindit_open_ui_result`
 
@@ -290,7 +290,17 @@ Dispara una accion visible de la pagina actual de `3Dfindit` usando `uiElementIn
 
 ### `inventor_3dfindit_send_current_reference_to_cad`
 
-En la ficha actual de `3Dfindit`, selecciona la mejor accion visible de envio a CAD y la ejecuta. Si se habilita, tambien puede caer a una accion de descarga cuando no exista envio directo.
+En la ficha actual de `3Dfindit`, selecciona la mejor accion visible de envio a CAD/descarga y luego intenta completar el flujo que abre el add-in: selector de formato, generacion, descarga o envio a Inventor.
+
+Parametros utiles:
+
+- `preferredFormat`: formato CAD preferido para el flujo posterior. Usa `inventor` por defecto; tambien acepta `step`, `sat`, `iges`, `stl` u `obj`.
+- `fallbackToDownload`: permite usar una accion de descarga si no aparece envio directo a CAD.
+- `waitForCadFlow`: espera y automatiza ventanas/pasos posteriores de 3Dfindit.
+- `downloadDirectory`: carpeta donde buscar archivos CAD recientes; por defecto usa `Downloads` del usuario.
+- `openDownloadedInInventor`: abre automaticamente en Inventor el primer archivo descargado compatible (`IPT`, `IAM`, `STEP`, `SAT`, `IGES`, `STL`, `OBJ`).
+
+La respuesta incluye `cadFlow.downloadedFiles`, `cadFlow.invokedSteps`, `cadFlow.inventorDocumentDetected`, `openedDownloadedPath`, `openDownloadedError`, `newDocuments` y el estado final para saber si el modelo llego como archivo o como documento nuevo de Inventor.
 
 ### `inventor_activate_addin`
 

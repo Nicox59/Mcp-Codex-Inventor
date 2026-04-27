@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { getDefaultMultimodalModel, getMultimodalProvider } from "./openai.js";
-import { activateInventorAddIn, addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventor3dIntersectionCurve, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedCutSection, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPlanePlanePoint, createInventorWorkPlaneThreePoints, createInventorWorkPlaneTwoPlanes, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, executeInventorCommand, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, importInventorMeshFile, inspectDesktopWindow, inspectInventor3dSketch, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventor3dFinditUiPage, inspectInventorActiveDocument, invokeDesktopElement, invokeInventor3dFinditUiAction, listDesktopWindows, listInventor3dSketches, listInventorAddIns, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorControlDefinitions, listInventorDocuments, listInventorMeshFeatureSets, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, listInventor3dFinditUiResults, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventor3dFinditUiResult, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, searchInventor3dFinditUi, setDesktopElementValue, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
+import { activateInventorAddIn, addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, completeInventor3dFinditCadFlow, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventor3dIntersectionCurve, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedCutSection, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPlanePlanePoint, createInventorWorkPlaneThreePoints, createInventorWorkPlaneTwoPlanes, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, executeInventorCommand, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, importInventorMeshFile, inspectDesktopWindow, inspectInventor3dSketch, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventor3dFinditUiPage, inspectInventorActiveDocument, invokeDesktopElement, invokeInventor3dFinditUiAction, listDesktopWindows, listInventor3dSketches, listInventorAddIns, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorControlDefinitions, listInventorDocuments, listInventorMeshFeatureSets, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, listInventor3dFinditUiResults, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventor3dFinditUiResult, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, searchInventor3dFinditUi, setDesktopElementValue, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
 const defaultMultimodalProvider = getMultimodalProvider();
 const defaultMultimodalModel = getDefaultMultimodalModel(defaultMultimodalProvider);
 const vector3Schema = z.tuple([z.number(), z.number(), z.number()]);
@@ -129,6 +129,28 @@ const inventor3dFinditUiPageSchema = z.object({
     referenceLinks: z.array(inventor3dFinditUiLinkSchema),
     visibleActions: z.array(inventor3dFinditUiActionSchema),
 });
+const inventor3dFinditCadFlowFileSchema = z.object({
+    path: z.string(),
+    name: z.string(),
+    extension: z.string(),
+    length: z.number(),
+    lastWriteTimeUtc: z.string(),
+});
+const inventor3dFinditCadFlowStepSchema = z.object({
+    window: desktopUiWindowSchema,
+    element: desktopUiElementSchema,
+    reason: z.string(),
+});
+const inventor3dFinditCadFlowSchema = z.object({
+    completed: z.boolean(),
+    status: z.string(),
+    preferredFormat: z.string().nullable(),
+    downloadDirectory: z.string(),
+    inventorDocumentDetected: z.boolean(),
+    observedWindows: z.array(desktopUiWindowSchema),
+    invokedSteps: z.array(inventor3dFinditCadFlowStepSchema),
+    downloadedFiles: z.array(inventor3dFinditCadFlowFileSchema),
+});
 const inventor3dFinditSelectedResultSchema = inventor3dFinditUiResultSchema.extend({
     resultNumber: z.number().int().positive(),
 });
@@ -144,6 +166,12 @@ const inventor3dFinditSendToCadSchema = z.object({
     selectedAction: inventor3dFinditUiActionSchema,
     pageBefore: inventor3dFinditUiPageSchema,
     pageAfter: inventor3dFinditUiPageSchema.nullable(),
+    cadFlow: inventor3dFinditCadFlowSchema.nullable(),
+    openedDownloadedPath: z.string().nullable(),
+    openDownloadedError: z.string().nullable(),
+    documentsBefore: z.array(inventorDocumentSummarySchema),
+    documentsAfter: z.array(inventorDocumentSummarySchema),
+    newDocuments: z.array(inventorDocumentSummarySchema),
 });
 const inventor3dFinditStatusSchema = z.object({
     addIn: inventorApplicationAddInSchema,
@@ -153,6 +181,8 @@ type Inventor3dFinditUiResult = z.infer<typeof inventor3dFinditUiResultSchema>;
 type Inventor3dFinditUiAction = z.infer<typeof inventor3dFinditUiActionSchema>;
 type Inventor3dFinditUiPage = z.infer<typeof inventor3dFinditUiPageSchema>;
 type Inventor3dFinditSelectedResult = z.infer<typeof inventor3dFinditSelectedResultSchema>;
+type Inventor3dFinditCadFlow = z.infer<typeof inventor3dFinditCadFlowSchema>;
+type InventorDocumentSummary = z.infer<typeof inventorDocumentSummarySchema>;
 const inventorUserParameterSchema = z.object({
     name: z.string(),
     expression: z.string(),
@@ -1134,6 +1164,10 @@ function selectInventor3dFinditSearchResult(results: Inventor3dFinditUiResult[],
 }
 async function openInventor3dFinditSelectedResult(selectedResult: Inventor3dFinditSelectedResult) {
     try {
+        await openInventor3dFinditUiResult(selectedResult.uiElementIndex);
+        return;
+    }
+    catch {
         await invokeDesktopElement({
             title: "3Dfindit",
             processName: "pdllhost",
@@ -1143,10 +1177,6 @@ async function openInventor3dFinditSelectedResult(selectedResult: Inventor3dFind
             visibleOnly: true,
             action: "invoke",
         });
-        return;
-    }
-    catch {
-        await openInventor3dFinditUiResult(selectedResult.uiElementIndex);
     }
 }
 function selectInventor3dFinditCadAction(page: Inventor3dFinditUiPage, input?: {
@@ -1190,6 +1220,23 @@ function selectInventor3dFinditCadAction(page: Inventor3dFinditUiPage, input?: {
         throw new Error("La ficha actual pide login antes de enviar o descargar el modelo desde 3Dfindit.");
     }
     throw new Error("No encontre una accion visible de envio a CAD en la ficha actual.");
+}
+function selectOpenable3dFinditDownloadedFile(cadFlow: Inventor3dFinditCadFlow | null): string | null {
+    if (!cadFlow || cadFlow.downloadedFiles.length === 0) {
+        return null;
+    }
+    const preferredExtensions = [".ipt", ".iam", ".step", ".stp", ".sat", ".iges", ".igs", ".stl", ".obj"];
+    for (const extension of preferredExtensions) {
+        const match = cadFlow.downloadedFiles.find((file) => file.extension.toLowerCase() === extension);
+        if (match) {
+            return match.path;
+        }
+    }
+    return null;
+}
+function findNewInventorDocuments(before: InventorDocumentSummary[], after: InventorDocumentSummary[]): InventorDocumentSummary[] {
+    const beforeKeys = new Set(before.map((doc) => doc.documentId || doc.fullFileName || doc.name));
+    return after.filter((doc) => !beforeKeys.has(doc.documentId || doc.fullFileName || doc.name));
 }
 server.registerTool("ping", {
     title: "Ping",
@@ -1737,15 +1784,21 @@ server.registerTool("inventor_3dfindit_invoke_ui_action", {
 });
 server.registerTool("inventor_3dfindit_send_current_reference_to_cad", {
     title: "Inventor 3Dfindit Send Current Reference To CAD",
-    description: "En la ficha actual de 3Dfindit elige la mejor accion visible de envio a CAD y la ejecuta. Opcionalmente puede caer a descarga si no hay envio directo.",
+    description: "En la ficha actual de 3Dfindit elige la mejor accion visible de envio a CAD/descarga, completa el flujo CAD si aparece y reporta archivos o documentos creados.",
     inputSchema: {
         uiElementIndex: z.number().int().nonnegative().optional(),
         preferredLabel: z.string().optional(),
         fallbackToDownload: z.boolean().default(false),
+        preferredFormat: z.string().default("inventor"),
+        downloadDirectory: z.string().optional(),
+        waitForCadFlow: z.boolean().default(true),
+        openDownloadedInInventor: z.boolean().default(true),
+        timeoutMs: z.number().int().positive().max(300000).default(90000),
     },
     outputSchema: inventor3dFinditSendToCadSchema,
-}, async ({ uiElementIndex, preferredLabel, fallbackToDownload = false }) => {
+}, async ({ uiElementIndex, preferredLabel, fallbackToDownload = false, preferredFormat = "inventor", downloadDirectory, waitForCadFlow = true, openDownloadedInInventor = true, timeoutMs = 90000 }) => {
     await ensureInventor3dFinditWindow();
+    const { result: documentsBeforeResult } = await listInventorDocuments();
     const pageBefore = await inspectInventor3dFinditUiPageWithRetry({
         includeOffscreenSpecs: false,
         includeOffscreenActions: false,
@@ -1763,6 +1816,49 @@ server.registerTool("inventor_3dfindit_send_current_reference_to_cad", {
         visibleOnly: true,
     });
     await sleep(1800);
+    let cadFlow = null;
+    let openedDownloadedPath = null;
+    let openDownloadedError = null;
+    if (waitForCadFlow) {
+        try {
+            cadFlow = (await completeInventor3dFinditCadFlow({
+                preferredFormat,
+                downloadDirectory,
+                initialInventorDocumentCount: documentsBeforeResult.documents.length,
+                timeoutMs,
+            })).result;
+        }
+        catch (error) {
+            cadFlow = {
+                completed: false,
+                status: error instanceof Error ? error.message : "No pude completar el flujo CAD de 3Dfindit.",
+                preferredFormat,
+                downloadDirectory: downloadDirectory ?? "",
+                inventorDocumentDetected: false,
+                observedWindows: [],
+                invokedSteps: [],
+                downloadedFiles: [],
+            };
+        }
+    }
+    if (openDownloadedInInventor) {
+        const downloadedPath = selectOpenable3dFinditDownloadedFile(cadFlow);
+        if (downloadedPath) {
+            try {
+                const lowerPath = downloadedPath.toLowerCase();
+                if (lowerPath.endsWith(".stl") || lowerPath.endsWith(".obj")) {
+                    await importInventorMeshFile(downloadedPath);
+                }
+                else {
+                    await openInventorDocument(downloadedPath);
+                }
+                openedDownloadedPath = downloadedPath;
+            }
+            catch (error) {
+                openDownloadedError = error instanceof Error ? error.message : "No pude abrir el archivo descargado en Inventor.";
+            }
+        }
+    }
     let pageAfter = null;
     try {
         pageAfter = await inspectInventor3dFinditUiPageWithRetry({
@@ -1776,15 +1872,40 @@ server.registerTool("inventor_3dfindit_send_current_reference_to_cad", {
     catch (error) {
         pageAfter = null;
     }
+    const { result: documentsAfterResult } = await listInventorDocuments();
+    const documentsBefore = documentsBeforeResult.documents;
+    const documentsAfter = documentsAfterResult.documents;
+    const newDocuments = findNewInventorDocuments(documentsBefore, documentsAfter);
     const structuredContent = {
         selectedAction,
         pageBefore,
         pageAfter,
+        cadFlow,
+        openedDownloadedPath,
+        openDownloadedError,
+        documentsBefore,
+        documentsAfter,
+        newDocuments,
     };
     const pageAfterText = pageAfter?.loginRequired
         ? "Despues de la accion, 3Dfindit quedo en una pantalla que requiere login."
         : pageAfter?.pageTitle
             ? `Despues de la accion, la ficha visible es: ${pageAfter.pageTitle}`
+            : null;
+    const cadFlowText = cadFlow
+        ? [
+            `Flujo CAD: ${cadFlow.status}`,
+            cadFlow.downloadedFiles.length > 0 ? `Archivos descargados:\n${cadFlow.downloadedFiles.map((file) => file.path).join("\n")}` : null,
+            cadFlow.invokedSteps.length > 0 ? `Pasos UI ejecutados: ${cadFlow.invokedSteps.length}` : null,
+        ].filter((value) => value !== null).join("\n")
+        : null;
+    const newDocumentText = newDocuments.length > 0
+        ? `Documentos nuevos en Inventor:\n${newDocuments.map((doc) => doc.name).join("\n")}`
+        : "No se detectaron documentos nuevos en Inventor.";
+    const openDownloadedText = openDownloadedError
+        ? `No pude abrir el archivo descargado en Inventor: ${openDownloadedError}`
+        : openedDownloadedPath
+            ? `Archivo abierto en Inventor: ${openedDownloadedPath}`
             : null;
     return {
         content: [
@@ -1792,6 +1913,9 @@ server.registerTool("inventor_3dfindit_send_current_reference_to_cad", {
                 type: "text",
                 text: [
                     `Accion ejecutada: ${selectedAction.label ?? selectedAction.uiElementIndex} [${selectedAction.actionKind}]`,
+                    cadFlowText,
+                    openDownloadedText,
+                    newDocumentText,
                     pageAfterText,
                 ].filter((value) => value !== null).join("\n\n"),
             },

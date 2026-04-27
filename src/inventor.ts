@@ -15,7 +15,7 @@ import {
 
 const JSON_MARKER = "__MCP_JSON__";
 const POWERSHELL = "powershell.exe";
-const OUTPUT_LIMIT = 12000;
+const OUTPUT_LIMIT = 250000;
 const INVENTOR_INTEROP_PATH = "C:\\Program Files\\Autodesk\\Inventor 2026\\Bin\\Autodesk.Inventor.Interop.dll";
 const USER_DEFINED_PROPERTY_SET = "{D5CDD505-2E9C-101B-9397-08002B2CF9AE}";
 const STEP_TRANSLATOR_ADDIN = "{90AF7F40-0C01-11D5-8E83-0010B541CD80}";
@@ -593,6 +593,31 @@ export type Inventor3dFinditUiPageSummary = {
   specs: Inventor3dFinditUiSpecSummary[];
   referenceLinks: Inventor3dFinditUiLinkSummary[];
   visibleActions: Inventor3dFinditUiActionSummary[];
+};
+
+export type Inventor3dFinditCadFlowFileSummary = {
+  path: string;
+  name: string;
+  extension: string;
+  length: number;
+  lastWriteTimeUtc: string;
+};
+
+export type Inventor3dFinditCadFlowStepSummary = {
+  window: DesktopUiWindowSummary;
+  element: DesktopUiElementSummary;
+  reason: string;
+};
+
+export type Inventor3dFinditCadFlowSummary = {
+  completed: boolean;
+  status: string;
+  preferredFormat: string | null;
+  downloadDirectory: string;
+  inventorDocumentDetected: boolean;
+  observedWindows: DesktopUiWindowSummary[];
+  invokedSteps: Inventor3dFinditCadFlowStepSummary[];
+  downloadedFiles: Inventor3dFinditCadFlowFileSummary[];
 };
 
 export type InventorBodyEdgeSummary = {
@@ -7117,32 +7142,132 @@ $payload = ConvertFrom-Json @'
 ${payload}
 '@
 $window = Resolve-DesktopWindow '3Dfindit' 'pdllhost' $null
-$editPayload = [pscustomobject]@{
-  automationId = 'inputSearchBar'
-  visibleOnly = $true
+$allWindowElements = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+
+for ($clearAttempt = 0; $clearAttempt -lt 20; $clearAttempt++) {
+  $closeMatch = $null
+  for ($i = 0; $i -lt $allWindowElements.Count; $i++) {
+    $candidate = $allWindowElements.Item($i)
+    $summary = Get-DesktopElementSummary $candidate $i
+    $className = if ($null -eq $summary.className) { '' } else { [string]$summary.className }
+
+    if ([bool]$summary.isOffscreen -or
+        (-not [bool]$summary.isEnabled) -or
+        ($className.IndexOf('search-item-close', [System.StringComparison]::OrdinalIgnoreCase) -lt 0)) {
+      continue
+    }
+
+    $closeMatch = [ordered]@{
+      element = $candidate
+      summary = $summary
+    }
+    break
+  }
+
+  if ($null -eq $closeMatch) {
+    break
+  }
+
+  try {
+    $invokeClose = $closeMatch.element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+    $invokeClose.Invoke()
+  } catch {
+    try {
+      $selectionClose = $closeMatch.element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+      $selectionClose.Select()
+    } catch {
+      break
+    }
+  }
+
+  Start-Sleep -Milliseconds 180
+  $allWindowElements = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
 }
-$editMatch = Resolve-DesktopElement $window $editPayload
+
+$editCandidates = @()
+for ($i = 0; $i -lt $allWindowElements.Count; $i++) {
+  $candidate = $allWindowElements.Item($i)
+  $summary = Get-DesktopElementSummary $candidate $i
+
+  if ([bool]$summary.isOffscreen -or
+      (-not [bool]$summary.isEnabled) -or
+      (-not [bool]$summary.canSetValue) -or
+      (-not [string]::Equals($summary.automationId, 'inputSearchBar', [System.StringComparison]::OrdinalIgnoreCase)) -or
+      ($summary.controlType -ne 'ControlType.Edit')) {
+    continue
+  }
+
+  $area = if ($null -eq $summary.boundingRectangle) { 0 } else { [int]$summary.boundingRectangle.width * [int]$summary.boundingRectangle.height }
+  $editCandidates += [ordered]@{
+    element = $candidate
+    summary = $summary
+    area = $area
+  }
+}
+
+if ($editCandidates.Count -eq 0) {
+  throw 'No encontre una caja de busqueda visible de 3Dfindit.'
+}
+
+$editMatch = @($editCandidates | Sort-Object @{ Expression = { [int]$_.area }; Descending = $true }, @{ Expression = { [int]$_.summary.index }; Descending = $true } | Select-Object -First 1)[0]
 $edit = $editMatch.element
 $valuePattern = $edit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
 $edit.SetFocus()
+Start-Sleep -Milliseconds 100
+try {
+  $valuePattern.SetValue('')
+} catch {
+}
+[System.Windows.Forms.SendKeys]::SendWait('^a')
+Start-Sleep -Milliseconds 80
+[System.Windows.Forms.SendKeys]::SendWait('{BACKSPACE}')
+Start-Sleep -Milliseconds 120
 $valuePattern.SetValue([string]$payload.query)
 
-$buttonPayload = [pscustomobject]@{
-  className = 'searchBtn'
-  controlType = 'Button'
-  visibleOnly = $true
+Start-Sleep -Milliseconds 100
+[System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+Start-Sleep -Milliseconds 200
+
+$editCenterY = if ($null -eq $editMatch.summary.boundingRectangle) { 0 } else { [int]$editMatch.summary.boundingRectangle.y + ([int]$editMatch.summary.boundingRectangle.height / 2) }
+$buttonCandidates = @()
+for ($i = 0; $i -lt $allWindowElements.Count; $i++) {
+  $candidate = $allWindowElements.Item($i)
+  $summary = Get-DesktopElementSummary $candidate $i
+  $className = if ($null -eq $summary.className) { '' } else { [string]$summary.className }
+
+  if ([bool]$summary.isOffscreen -or
+      (-not [bool]$summary.isEnabled) -or
+      ($summary.controlType -ne 'ControlType.Button') -or
+      ($className.IndexOf('searchBtn', [System.StringComparison]::OrdinalIgnoreCase) -lt 0)) {
+    continue
+  }
+
+  $buttonCenterY = if ($null -eq $summary.boundingRectangle) { 0 } else { [int]$summary.boundingRectangle.y + ([int]$summary.boundingRectangle.height / 2) }
+  $distance = [Math]::Abs([double]$buttonCenterY - [double]$editCenterY)
+  $buttonCandidates += [ordered]@{
+    element = $candidate
+    summary = $summary
+    distance = $distance
+  }
 }
-$buttonMatch = Resolve-DesktopElement $window $buttonPayload
-$button = $buttonMatch.element
-$invokePattern = $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-$invokePattern.Invoke()
+
+if ($buttonCandidates.Count -gt 0) {
+  $buttonMatch = @($buttonCandidates | Sort-Object @{ Expression = { [double]$_.distance }; Descending = $false }, @{ Expression = { [int]$_.summary.index }; Descending = $true } | Select-Object -First 1)[0]
+  try {
+    $button = $buttonMatch.element
+    $invokePattern = $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+    $invokePattern.Invoke()
+  } catch {
+  }
+}
 Start-Sleep -Milliseconds 1800
 
 $docMatch = Resolve-DesktopMainWebArea $window
 $doc = $docMatch.element
 $all = $doc.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
 $resultSummary = $null
-$results = @()
+$productResults = @()
+$catalogResults = @()
 
 for ($i = 0; $i -lt $all.Count; $i++) {
   $candidate = $all.Item($i)
@@ -7156,14 +7281,23 @@ for ($i = 0; $i -lt $all.Count; $i++) {
       ($null -ne $summary.className) -and
       ($summary.className.IndexOf('gridCardBody', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) -and
       ($null -ne $summary.name)) {
-    $results += [ordered]@{
+    $entry = [ordered]@{
       uiElementIndex = $summary.index
       title = $summary.name
       className = $summary.className
       controlType = $summary.controlType
     }
+
+    $url = if ($null -eq $summary.value) { '' } else { [string]$summary.value }
+    if ($url.IndexOf('/digitaltwin/', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+      $productResults += $entry
+    } else {
+      $catalogResults += $entry
+    }
   }
 }
+
+$results = if ($productResults.Count -gt 0) { $productResults } else { $catalogResults }
 
 if ($results.Count -gt 12) {
   $results = @($results | Select-Object -First 12)
@@ -7197,7 +7331,8 @@ $docMatch = Resolve-DesktopMainWebArea $window
 $doc = $docMatch.element
 $all = $doc.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
 $resultSummary = $null
-$results = @()
+$productResults = @()
+$catalogResults = @()
 
 for ($i = 0; $i -lt $all.Count; $i++) {
   $candidate = $all.Item($i)
@@ -7211,14 +7346,23 @@ for ($i = 0; $i -lt $all.Count; $i++) {
       ($null -ne $summary.className) -and
       ($summary.className.IndexOf('gridCardBody', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) -and
       ($null -ne $summary.name)) {
-    $results += [ordered]@{
+    $entry = [ordered]@{
       uiElementIndex = $summary.index
       title = $summary.name
       className = $summary.className
       controlType = $summary.controlType
     }
+
+    $url = if ($null -eq $summary.value) { '' } else { [string]$summary.value }
+    if ($url.IndexOf('/digitaltwin/', [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+      $productResults += $entry
+    } else {
+      $catalogResults += $entry
+    }
   }
 }
+
+$results = if ($productResults.Count -gt 0) { $productResults } else { $catalogResults }
 
 if ($results.Count -gt 20) {
   $results = @($results | Select-Object -First 20)
@@ -7692,6 +7836,375 @@ $result = [ordered]@{
 
 Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
 `, 240000);
+}
+
+export async function completeInventor3dFinditCadFlow(input?: {
+  preferredFormat?: "inventor" | "step" | "sat" | "iges" | "stl" | "obj" | string;
+  downloadDirectory?: string;
+  initialInventorDocumentCount?: number;
+  timeoutMs?: number;
+}): Promise<InventorCommandResult<Inventor3dFinditCadFlowSummary>> {
+  const downloadDirectory = resolveUserPath(input?.downloadDirectory ?? path.join(os.homedir(), "Downloads")).replace(/\\/g, "\\\\");
+  const timeoutMs = Math.min(Math.max(input?.timeoutMs ?? 90000, 5000), 300000);
+  const payload = JSON.stringify({
+    preferredFormat: input?.preferredFormat ?? "inventor",
+    downloadDirectory,
+    initialInventorDocumentCount: input?.initialInventorDocumentCount ?? null,
+    timeoutMs,
+  });
+
+  return runUiAutomationJson<Inventor3dFinditCadFlowSummary>(`
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+
+$preferredFormat = Get-NullableString $payload.preferredFormat
+$downloadDirectory = [string]$payload.downloadDirectory
+$initialInventorDocumentCount = $payload.initialInventorDocumentCount
+$timeoutMs = if ($null -eq $payload.timeoutMs) { 90000 } else { [int]$payload.timeoutMs }
+$startedUtc = [DateTime]::UtcNow.AddSeconds(-5)
+$deadline = (Get-Date).AddMilliseconds($timeoutMs)
+$observedWindows = @()
+$observedWindowKeys = @{}
+$invokedSteps = @()
+$invokedElementKeys = @{}
+$lastStatus = 'waiting_for_3dfindit_cad_flow'
+
+if (-not (Test-Path -LiteralPath $downloadDirectory)) {
+  New-Item -ItemType Directory -Force -Path $downloadDirectory | Out-Null
+}
+
+function Get-FormatTokens([string]$format) {
+  $normalized = if ([string]::IsNullOrWhiteSpace($format)) { 'inventor' } else { $format.ToLowerInvariant() }
+
+  switch ($normalized) {
+    'inventor' { return @('autodesk inventor', 'inventor', '.ipt', '.iam', 'ipt', 'iam') }
+    'step' { return @('step', 'stp', 'ap214', 'ap242') }
+    'sat' { return @('sat', 'acis') }
+    'iges' { return @('iges', 'igs') }
+    'stl' { return @('stl') }
+    'obj' { return @('obj') }
+    default { return @($normalized) }
+  }
+}
+
+function Test-CadFlowWindow($summary) {
+  $title = if ($null -eq $summary.title) { '' } else { [string]$summary.title }
+  $className = if ($null -eq $summary.className) { '' } else { [string]$summary.className }
+  $processName = if ($null -eq $summary.processName) { '' } else { [string]$summary.processName }
+  $haystack = ($title + ' ' + $className + ' ' + $processName).ToLowerInvariant()
+  $processHaystack = $processName.ToLowerInvariant()
+
+  if ($haystack.Contains('3dfindit') -or
+      $haystack.Contains('partcommunity') -or
+      $haystack.Contains('cadenas') -or
+      $processHaystack.Contains('pdllhost')) {
+    return $true
+  }
+
+  $knownCadHost = $processHaystack.Contains('inventor') -or $processHaystack.Contains('autodesk')
+  $cadFlowTitle = $title.ToLowerInvariant()
+  if ($knownCadHost -and
+      ($cadFlowTitle.Contains('cad') -or
+       $cadFlowTitle.Contains('download') -or
+       $cadFlowTitle.Contains('export') -or
+       $cadFlowTitle.Contains('format'))) {
+    return $true
+  }
+
+  return $false
+}
+
+function Get-CadFlowWindows() {
+  $children = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+    [System.Windows.Automation.TreeScope]::Children,
+    [System.Windows.Automation.Condition]::TrueCondition
+  )
+  $matches = @()
+
+  for ($i = 0; $i -lt $children.Count; $i++) {
+    $window = $children.Item($i)
+    $summary = Get-DesktopWindowSummary $window
+    if (Test-CadFlowWindow $summary) {
+      $matches += [ordered]@{
+        element = $window
+        summary = $summary
+      }
+    }
+  }
+
+  return $matches
+}
+
+function Get-RecentCadFiles() {
+  $extensions = @('.ipt', '.iam', '.step', '.stp', '.sat', '.iges', '.igs', '.stl', '.obj', '.zip')
+  $tempExtensions = @('.crdownload', '.part', '.tmp')
+  $files = @()
+
+  if (-not (Test-Path -LiteralPath $downloadDirectory)) {
+    return $files
+  }
+
+  foreach ($file in Get-ChildItem -LiteralPath $downloadDirectory -File -ErrorAction SilentlyContinue) {
+    $extension = [string]$file.Extension.ToLowerInvariant()
+    if ($tempExtensions -contains $extension) {
+      continue
+    }
+
+    if (-not ($extensions -contains $extension)) {
+      continue
+    }
+
+    if ($file.LastWriteTimeUtc -lt $startedUtc) {
+      continue
+    }
+
+    if ([int64]$file.Length -le 0) {
+      continue
+    }
+
+    $files += [ordered]@{
+      path = [string]$file.FullName
+      name = [string]$file.Name
+      extension = $extension
+      length = [int64]$file.Length
+      lastWriteTimeUtc = $file.LastWriteTimeUtc.ToString('o')
+    }
+  }
+
+  return @($files | Sort-Object lastWriteTimeUtc -Descending)
+}
+
+function Get-InventorDocumentCount() {
+  try {
+    $inventor = [Runtime.InteropServices.Marshal]::GetActiveObject('Inventor.Application')
+    return [int]$inventor.Documents.Count
+  } catch {
+    return $null
+  }
+}
+
+function Get-CandidateScore($summary, [string[]]$formatTokens) {
+  if (-not [bool]$summary.isEnabled) {
+    return $null
+  }
+
+  if ([bool]$summary.isOffscreen) {
+    return $null
+  }
+
+  $name = if ($null -eq $summary.name) { '' } else { [string]$summary.name }
+  $className = if ($null -eq $summary.className) { '' } else { [string]$summary.className }
+  $automationId = if ($null -eq $summary.automationId) { '' } else { [string]$summary.automationId }
+  $value = if ($null -eq $summary.value) { '' } else { [string]$summary.value }
+  $controlType = if ($null -eq $summary.controlType) { '' } else { [string]$summary.controlType }
+  $haystack = ($name + ' ' + $className + ' ' + $automationId + ' ' + $value).ToLowerInvariant()
+
+  if ($haystack.Contains('cancel') -or
+      $haystack.Contains('close') -or
+      $haystack.Contains('cerrar') -or
+      $haystack.Contains('abbrechen') -or
+      $haystack.Contains('login') -or
+      $haystack.Contains('register') -or
+      $haystack.Contains('help') -or
+      $haystack.Contains('support')) {
+    return $null
+  }
+
+  $canOperate = [bool]$summary.canInvoke -or
+    $controlType -eq 'ControlType.Button' -or
+    $controlType -eq 'ControlType.Hyperlink' -or
+    $controlType -eq 'ControlType.ListItem' -or
+    $controlType -eq 'ControlType.MenuItem' -or
+    $controlType -eq 'ControlType.RadioButton' -or
+    $controlType -eq 'ControlType.CheckBox' -or
+    $controlType -eq 'ControlType.ComboBox'
+
+  if (-not $canOperate) {
+    return $null
+  }
+
+  foreach ($token in $formatTokens) {
+    if ((-not [string]::IsNullOrWhiteSpace($token)) -and $haystack.Contains($token.ToLowerInvariant())) {
+      return [ordered]@{
+        score = 100
+        reason = 'select_format:' + $token
+      }
+    }
+  }
+
+  if ($haystack.Contains('cad format') -or
+      $haystack.Contains('cad-formats') -or
+      $haystack.Contains('format cad') -or
+      $haystack.Contains('formato cad')) {
+    return [ordered]@{
+      score = 80
+      reason = 'open_format_selector'
+    }
+  }
+
+  if ($haystack.Contains('generate cad') -or
+      $haystack.Contains('generate') -or
+      $haystack.Contains('download cad') -or
+      $haystack.Contains('download model') -or
+      $haystack.Contains('download') -or
+      $haystack.Contains('send to cad') -or
+      $haystack.Contains('transfer to cad') -or
+      $haystack.Contains('open in cad') -or
+      $haystack.Contains('insert into cad') -or
+      $haystack.Contains('insert') -or
+      $haystack.Contains('place') -or
+      $haystack.Contains('start') -or
+      $haystack.Contains('continue') -or
+      $haystack.Contains('next') -or
+      $haystack.Contains('ok') -or
+      $haystack.Contains('accept') -or
+      $haystack.Contains('aceptar') -or
+      $haystack.Contains('apply')) {
+    return [ordered]@{
+      score = 60
+      reason = 'invoke_primary_action'
+    }
+  }
+
+  return $null
+}
+
+function Invoke-CadFlowElement($element) {
+  try {
+    $invoke = $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+    $invoke.Invoke()
+    return
+  } catch {
+  }
+
+  try {
+    $selection = $element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+    $selection.Select()
+    return
+  } catch {
+  }
+
+  try {
+    $toggle = $element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+    $toggle.Toggle()
+    return
+  } catch {
+  }
+
+  try {
+    $expand = $element.GetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+    $expand.Expand()
+    return
+  } catch {
+  }
+
+  throw 'El control elegido del flujo CAD no soporta una accion automatizable.'
+}
+
+$formatTokens = Get-FormatTokens $preferredFormat
+
+while ((Get-Date) -lt $deadline) {
+  $downloadedFiles = Get-RecentCadFiles
+  if ($downloadedFiles.Count -gt 0) {
+    $lastStatus = 'download_detected'
+    break
+  }
+
+  $currentInventorDocumentCount = Get-InventorDocumentCount
+  if (($null -ne $initialInventorDocumentCount) -and
+      ($null -ne $currentInventorDocumentCount) -and
+      ([int]$currentInventorDocumentCount -gt [int]$initialInventorDocumentCount)) {
+    $lastStatus = 'inventor_document_detected'
+    break
+  }
+
+  $windows = Get-CadFlowWindows
+  foreach ($windowMatch in $windows) {
+    $windowSummary = $windowMatch.summary
+    $windowKey = ([string]$windowSummary.nativeWindowHandle) + '|' + ([string]$windowSummary.title) + '|' + ([string]$windowSummary.processName)
+    if (-not $observedWindowKeys.ContainsKey($windowKey)) {
+      $observedWindows += $windowSummary
+      $observedWindowKeys[$windowKey] = $true
+    }
+  }
+
+  $best = $null
+  foreach ($windowMatch in $windows) {
+    $window = $windowMatch.element
+    $all = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+
+    for ($i = 0; $i -lt $all.Count; $i++) {
+      $candidate = $all.Item($i)
+      $summary = Get-DesktopElementSummary $candidate $i
+      $score = Get-CandidateScore $summary $formatTokens
+      if ($null -eq $score) {
+        continue
+      }
+
+      $elementKey = ([string]$windowMatch.summary.nativeWindowHandle) + '|' + ([string]$summary.index) + '|' + ([string]$summary.name) + '|' + ([string]$score.reason)
+      if ($invokedElementKeys.ContainsKey($elementKey)) {
+        continue
+      }
+
+      if (($null -eq $best) -or ([int]$score.score -gt [int]$best.score)) {
+        $best = [ordered]@{
+          window = $window
+          windowSummary = $windowMatch.summary
+          element = $candidate
+          summary = $summary
+          score = [int]$score.score
+          reason = [string]$score.reason
+          key = $elementKey
+        }
+      }
+    }
+  }
+
+  if (($null -ne $best) -and ($invokedSteps.Count -lt 10)) {
+    try {
+      Invoke-CadFlowElement $best.element
+      $invokedElementKeys[$best.key] = $true
+      $invokedSteps += [ordered]@{
+        window = $best.windowSummary
+        element = Get-DesktopElementSummary $best.element ([int]$best.summary.index)
+        reason = [string]$best.reason
+      }
+      $lastStatus = 'invoked_' + [string]$best.reason
+      Start-Sleep -Milliseconds 1200
+      continue
+    } catch {
+      $invokedElementKeys[$best.key] = $true
+      $lastStatus = 'candidate_failed:' + $_.Exception.Message
+    }
+  }
+
+  Start-Sleep -Milliseconds 900
+}
+
+$finalFiles = @(Get-RecentCadFiles)
+$finalInventorDocumentCount = Get-InventorDocumentCount
+$inventorDocumentDetected = ($null -ne $initialInventorDocumentCount) -and
+  ($null -ne $finalInventorDocumentCount) -and
+  ([int]$finalInventorDocumentCount -gt [int]$initialInventorDocumentCount)
+$completed = ($finalFiles.Count -gt 0) -or [bool]$inventorDocumentDetected
+if ((-not $completed) -and ($invokedSteps.Count -gt 0)) {
+  $lastStatus = 'actions_invoked_no_download_detected'
+}
+
+$result = [ordered]@{
+  completed = [bool]$completed
+  status = [string]$lastStatus
+  preferredFormat = Get-NullableString $preferredFormat
+  downloadDirectory = [string]$downloadDirectory
+  inventorDocumentDetected = [bool]$inventorDocumentDetected
+  observedWindows = @($observedWindows)
+  invokedSteps = @($invokedSteps)
+  downloadedFiles = @($finalFiles)
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 16 -Compress))
+`, timeoutMs + 15000);
 }
 
 export async function ensureInventorDocument(
