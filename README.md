@@ -49,11 +49,34 @@ Inventor se expone con estas capacidades:
 - Autodesk Inventor instalado localmente en Windows
 - Ollama instalado localmente si quieres usar la capa multimodal por defecto
 
+## Add-ins de Inventor recomendados
+
+El MCP funciona con Autodesk Inventor por COM sin requerir add-ins externos para las operaciones base de piezas, ensamblajes, dibujos y exportacion. Algunos flujos avanzados dependen de add-ins instalados en Inventor:
+
+- `3Dfindit`: recomendado para buscar piezas comerciales, usar busqueda geometrica, abrir fichas de referencia y enviar modelos CAD a Inventor.
+- `Mesh Enabler`: opcional si necesitas convertir o trabajar con mallas importadas desde `STL`/`OBJ` mas alla de inspeccionarlas como `MeshFeatureSets`.
+- Traductores de Inventor: normalmente vienen con Autodesk Inventor y permiten abrir/importar/exportar formatos como `STEP`, `STL`, `OBJ` y `PDF`. El MCP puede listarlos y activarlos si estan disponibles.
+
+Despues de instalar Inventor y sus add-ins, abre Inventor una vez y revisa en `Tools > Add-Ins` que los add-ins necesarios esten cargados o configurados para cargar automaticamente.
+
+Desde Codex puedes validar lo instalado con:
+
+```text
+usa inventor_list_addins y dime que add-ins de Inventor estan instalados
+```
+
+Para revisar un add-in especifico:
+
+```text
+usa inventor_list_addins con search="3Dfindit"
+usa inventor_3dfindit_status
+```
+
 ## Instalacion en un computador nuevo
 
 Estos pasos sirven para alguien que acaba de recibir acceso al proyecto.
 
-1. Instala los requisitos anteriores: Git, Node.js 18 o superior, Codex CLI y Autodesk Inventor.
+1. Instala los requisitos anteriores: Git, Node.js 18 o superior, Codex CLI, Autodesk Inventor y los add-ins de Inventor que necesites.
 2. Clona el repositorio:
 
 ```bash
@@ -109,6 +132,12 @@ codex mcp add mcp-codex -- node "C:\ruta\al\repo\mcp-codex\dist\index.js"
 
 ```text
 usa inventor_status y dime si Inventor esta conectado
+```
+
+9. Si vas a usar integraciones de Inventor, valida los add-ins instalados:
+
+```text
+usa inventor_list_addins y dime si esta 3Dfindit o Mesh Enabler
 ```
 
 Notas importantes:
