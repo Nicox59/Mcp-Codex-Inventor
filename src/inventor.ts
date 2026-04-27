@@ -267,6 +267,26 @@ export type InventorSketchSummary = {
   profilesCount: number;
 };
 
+export type InventorSketchProfilePathSummary = {
+  index: number;
+  entityCount: number;
+  addsMaterial: boolean;
+  textBoxPath: boolean;
+};
+
+export type InventorSketchProfileSummary = {
+  index: number;
+  pathCount: number;
+  entityCount: number;
+  addsMaterialPathCount: number;
+  removesMaterialPathCount: number;
+  textBoxPathCount: number;
+  areaCm2: number | null;
+  perimeterCm: number | null;
+  centroidCm: [number, number] | null;
+  paths: InventorSketchProfilePathSummary[];
+};
+
 export type InventorSketchLineSummary = {
   index: number;
   construction: boolean;
@@ -1814,6 +1834,34 @@ export type Inventor3dIntersectionCurveSummary = {
   intersectionCurves: Inventor3dSketchIntersectionCurveSummary[];
 };
 
+export type InventorProjectedCutSectionInput = {
+  plane?: InventorSketchPlane;
+  workPlaneName?: string;
+  sketchName?: string;
+};
+
+export type InventorProjectedCutLoopSketchSummary = {
+  pathIndex: number;
+  sketchName: string;
+  profileIndex: number;
+  entityCount: number;
+  areaCm2: number | null;
+  perimeterCm: number | null;
+  centroidCm: [number, number] | null;
+};
+
+export type InventorProjectedCutSectionSummary = {
+  document: InventorDocumentSummary;
+  sketch: InventorSketchSummary;
+  workPlaneName: string;
+  projectedCutCount: number;
+  projectedCutEntityCount: number;
+  combinedProfileIndex: number | null;
+  loopProfileIndices: number[];
+  loopSketches: InventorProjectedCutLoopSketchSummary[];
+  profiles: InventorSketchProfileSummary[];
+};
+
 export type InventorRibExtentType = "to_next" | "finite";
 
 export type InventorRibInput = {
@@ -3260,6 +3308,21 @@ function Resolve-PlanarSketch($componentDefinition, [string]$sketchName) {
   }
 }
 
+function New-UniquePlanarSketchName($componentDefinition, [string]$baseName) {
+  $candidate = $baseName
+  $suffix = 1
+
+  while ($true) {
+    try {
+      $null = $componentDefinition.Sketches.Item($candidate)
+      $suffix++
+      $candidate = ([string]$baseName) + "_" + ([string]$suffix)
+    } catch {
+      return $candidate
+    }
+  }
+}
+
 function Resolve-3dSketch($componentDefinition, [string]$sketchName) {
   try {
     return $componentDefinition.Sketches3D.Item([string]$sketchName)
@@ -3863,6 +3926,412 @@ function Get-SketchSummary($sketch) {
     planeName = [string]$sketch.PlanarEntity.Name
     entityCount = [int]$sketch.SketchEntities.Count
     profilesCount = $profilesCount
+  }
+}
+
+function Get-SketchProfilePathSummary($profilePath, [int]$index) {
+  return [ordered]@{
+    index = $index
+    entityCount = [int]$profilePath.Count
+    addsMaterial = [bool]$profilePath.AddsMaterial
+    textBoxPath = [bool]$profilePath.TextBoxPath
+  }
+}
+
+function Get-SketchProfileSummary($profile, [int]$index) {
+  $paths = @()
+  $entityCount = 0
+  $addsMaterialPathCount = 0
+  $textBoxPathCount = 0
+
+  for ($i = 1; $i -le $profile.Count; $i++) {
+    $pathSummary = Get-SketchProfilePathSummary ($profile.Item($i)) $i
+    $paths += $pathSummary
+    $entityCount += [int]$pathSummary.entityCount
+
+    if ([bool]$pathSummary.addsMaterial) {
+      $addsMaterialPathCount++
+    }
+
+    if ([bool]$pathSummary.textBoxPath) {
+      $textBoxPathCount++
+    }
+  }
+
+  $areaCm2 = $null
+  $perimeterCm = $null
+  $centroidCm = $null
+
+  try {
+    $regionProperties = $profile.RegionProperties
+    $areaCm2 = [double]$regionProperties.Area
+    $perimeterCm = [double]$regionProperties.Perimeter
+    $centroidCm = @(
+      [double]$regionProperties.Centroid.X,
+      [double]$regionProperties.Centroid.Y
+    )
+  } catch {
+    $areaCm2 = $null
+    $perimeterCm = $null
+    $centroidCm = $null
+  }
+
+  $pathCount = [int]$paths.Count
+
+  return [ordered]@{
+    index = $index
+    pathCount = $pathCount
+    entityCount = $entityCount
+    addsMaterialPathCount = $addsMaterialPathCount
+    removesMaterialPathCount = ($pathCount - $addsMaterialPathCount)
+    textBoxPathCount = $textBoxPathCount
+    areaCm2 = $areaCm2
+    perimeterCm = $perimeterCm
+    centroidCm = $centroidCm
+    paths = $paths
+  }
+}
+
+function Get-SketchProfileSummaries($sketch) {
+  $profiles = @()
+
+  for ($i = 1; $i -le $sketch.Profiles.Count; $i++) {
+    $profiles += Get-SketchProfileSummary ($sketch.Profiles.Item($i)) $i
+  }
+
+  return $profiles
+}
+
+function New-Point2dCollectionFromCm($app, $pointsCm) {
+  $collection = $app.TransientObjects.CreateObjectCollection()
+  foreach ($point in $pointsCm) {
+    $collection.Add((New-Point2d $app ([double]$point[0]) ([double]$point[1]))) | Out-Null
+  }
+  return ,$collection
+}
+
+function Get-PlanarSketchEntityKind($entity) {
+  $typeName = Convert-ObjectTypeName $entity.Type
+
+  if ([string]::IsNullOrWhiteSpace($typeName)) {
+    return $null
+  }
+
+  switch -Wildcard ($typeName) {
+    '*ControlPointSpline*' { return 'control_point_spline' }
+    '*SketchSpline*' { return 'fit_spline' }
+    '*EllipticalArc*' { return 'elliptical_arc' }
+    '*SketchEllipse*' { return 'ellipse' }
+    '*SketchArc*' { return 'arc' }
+    '*SketchCircle*' { return 'circle' }
+    '*SketchLine*' { return 'line' }
+    '*SketchPoint*' { return 'point' }
+    default { return $null }
+  }
+}
+
+function New-SketchPointCoordinateKey([double]$x, [double]$y) {
+  return [string]::Format(
+    [System.Globalization.CultureInfo]::InvariantCulture,
+    '{0:F8}|{1:F8}',
+    $x,
+    $y
+  )
+}
+
+function Get-PlanarSketchEntityConnectionPoints($entity) {
+  $entityKind = Get-PlanarSketchEntityKind $entity
+
+  switch ($entityKind) {
+    'line' { return @($entity.StartSketchPoint, $entity.EndSketchPoint) }
+    'arc' { return @($entity.StartSketchPoint, $entity.EndSketchPoint) }
+    'elliptical_arc' { return @($entity.StartSketchPoint, $entity.EndSketchPoint) }
+    'fit_spline' {
+      $points = @()
+      try { if ($null -ne $entity.StartSketchPoint) { $points += $entity.StartSketchPoint } } catch {}
+      try { if ($null -ne $entity.EndSketchPoint) { $points += $entity.EndSketchPoint } } catch {}
+      return @($points)
+    }
+    'control_point_spline' {
+      $points = @()
+      try { if ($null -ne $entity.StartSketchPoint) { $points += $entity.StartSketchPoint } } catch {}
+      try { if ($null -ne $entity.EndSketchPoint) { $points += $entity.EndSketchPoint } } catch {}
+      return @($points)
+    }
+    default { return @() }
+  }
+}
+
+function Connect-PlanarSketchEntityEndpoints($sketch, $createdEntities) {
+  $pointGroups = @{}
+
+  foreach ($entity in $createdEntities) {
+    foreach ($point in @(Get-PlanarSketchEntityConnectionPoints $entity)) {
+      if ($null -eq $point) {
+        continue
+      }
+
+      $key = New-SketchPointCoordinateKey ([double]$point.Geometry.X) ([double]$point.Geometry.Y)
+      if (-not $pointGroups.ContainsKey($key)) {
+        $pointGroups[$key] = @()
+      }
+
+      $pointGroups[$key] += $point
+    }
+  }
+
+  foreach ($groupKey in $pointGroups.Keys) {
+    $group = @($pointGroups[$groupKey])
+    if ($group.Count -lt 2) {
+      continue
+    }
+
+    $anchor = $group[0]
+    $anchorKey = Get-SketchPointKey $anchor
+
+    for ($i = 1; $i -lt $group.Count; $i++) {
+      $candidate = $group[$i]
+      if ($null -eq $candidate) {
+        continue
+      }
+
+      if ((Get-SketchPointKey $candidate) -eq $anchorKey) {
+        continue
+      }
+
+      try {
+        $null = $sketch.GeometricConstraints.AddCoincident($anchor, $candidate)
+      } catch {
+        try {
+          $null = $sketch.GeometricConstraints.AddCoincident($candidate, $anchor)
+        } catch {
+        }
+      }
+    }
+  }
+}
+
+function Get-OrCreatePlanarSketchPoint($app, $targetSketch, $pointCache, [double]$x, [double]$y, [bool]$holeCenter = $false) {
+  $key = New-SketchPointCoordinateKey $x $y
+  if ($pointCache.ContainsKey($key)) {
+    return $pointCache[$key]
+  }
+
+  $point = $targetSketch.SketchPoints.Add((New-Point2d $app $x $y), $holeCenter)
+  $pointCache[$key] = $point
+  return $point
+}
+
+function Copy-PlanarSketchEntityToSketch($app, $targetSketch, $sourceEntity, $pointCache) {
+  $entityKind = Get-PlanarSketchEntityKind $sourceEntity
+
+  switch ($entityKind) {
+    'line' {
+      $startPoint = Get-OrCreatePlanarSketchPoint $app $targetSketch $pointCache ([double]$sourceEntity.StartSketchPoint.Geometry.X) ([double]$sourceEntity.StartSketchPoint.Geometry.Y)
+      $endPoint = Get-OrCreatePlanarSketchPoint $app $targetSketch $pointCache ([double]$sourceEntity.EndSketchPoint.Geometry.X) ([double]$sourceEntity.EndSketchPoint.Geometry.Y)
+      $created = $targetSketch.SketchLines.AddByTwoPoints(
+        $startPoint,
+        $endPoint
+      )
+      $created.Construction = [bool]$sourceEntity.Construction
+      return $created
+    }
+    'circle' {
+      $created = $targetSketch.SketchCircles.AddByCenterRadius(
+        (New-Point2d $app ([double]$sourceEntity.CenterSketchPoint.Geometry.X) ([double]$sourceEntity.CenterSketchPoint.Geometry.Y)),
+        [double]$sourceEntity.Radius
+      )
+      $created.Construction = [bool]$sourceEntity.Construction
+      return $created
+    }
+    'arc' {
+      $counterClockwise = ([double]$sourceEntity.SweepAngle -ge 0)
+      $startPoint = Get-OrCreatePlanarSketchPoint $app $targetSketch $pointCache ([double]$sourceEntity.StartSketchPoint.Geometry.X) ([double]$sourceEntity.StartSketchPoint.Geometry.Y)
+      $endPoint = Get-OrCreatePlanarSketchPoint $app $targetSketch $pointCache ([double]$sourceEntity.EndSketchPoint.Geometry.X) ([double]$sourceEntity.EndSketchPoint.Geometry.Y)
+      $created = $targetSketch.SketchArcs.AddByCenterStartEndPoint(
+        (New-Point2d $app ([double]$sourceEntity.CenterSketchPoint.Geometry.X) ([double]$sourceEntity.CenterSketchPoint.Geometry.Y)),
+        $startPoint,
+        $endPoint,
+        $counterClockwise
+      )
+      $created.Construction = [bool]$sourceEntity.Construction
+      return $created
+    }
+    'ellipse' {
+      $created = $targetSketch.SketchEllipses.Add(
+        (New-Point2d $app ([double]$sourceEntity.CenterSketchPoint.Geometry.X) ([double]$sourceEntity.CenterSketchPoint.Geometry.Y)),
+        $app.TransientGeometry.CreateUnitVector2d(
+          [double]$sourceEntity.MajorAxisVector.X,
+          [double]$sourceEntity.MajorAxisVector.Y
+        ),
+        [double]$sourceEntity.MajorRadius,
+        [double]$sourceEntity.MinorRadius
+      )
+      $created.Construction = [bool]$sourceEntity.Construction
+      return $created
+    }
+    'elliptical_arc' {
+      $created = $targetSketch.SketchEllipticalArcs.Add(
+        (New-Point2d $app ([double]$sourceEntity.CenterSketchPoint.Geometry.X) ([double]$sourceEntity.CenterSketchPoint.Geometry.Y)),
+        $app.TransientGeometry.CreateUnitVector2d(
+          [double]$sourceEntity.MajorAxisVector.X,
+          [double]$sourceEntity.MajorAxisVector.Y
+        ),
+        [double]$sourceEntity.MajorRadius,
+        [double]$sourceEntity.MinorRadius,
+        [double]$sourceEntity.StartAngle,
+        [double]$sourceEntity.SweepAngle
+      )
+      $created.Construction = [bool]$sourceEntity.Construction
+      return $created
+    }
+    'fit_spline' {
+      $fitPointsCm = @()
+      for ($i = 1; $i -le [int]$sourceEntity.FitPointCount; $i++) {
+        $fitPoint = $sourceEntity.FitPoint($i).Geometry
+        $fitPointsCm += ,@([double]$fitPoint.X, [double]$fitPoint.Y)
+      }
+
+      $created = $targetSketch.SketchSplines.Add(
+        (New-Point2dCollectionFromCm $app $fitPointsCm),
+        ([Inventor.SplineFitMethodEnum](Resolve-SplineFitMethodValue $sourceEntity.FitMethod))
+      )
+      $created.Construction = [bool]$sourceEntity.Construction
+      $created.Closed = [bool]$sourceEntity.Closed
+      $created.Tension = [double]$sourceEntity.Tension
+      return $created
+    }
+    'control_point_spline' {
+      $controlPointsCm = @()
+      for ($i = 1; $i -le [int]$sourceEntity.ControlPointCount; $i++) {
+        $controlPoint = $sourceEntity.ControlPoint($i).Geometry
+        $controlPointsCm += ,@([double]$controlPoint.X, [double]$controlPoint.Y)
+      }
+
+      $created = $targetSketch.SketchControlPointSplines.Add(
+        (New-Point2dCollectionFromCm $app $controlPointsCm)
+      )
+      $created.Construction = [bool]$sourceEntity.Construction
+      return $created
+    }
+    'point' {
+      return Get-OrCreatePlanarSketchPoint $app $targetSketch $pointCache ([double]$sourceEntity.Geometry.X) ([double]$sourceEntity.Geometry.Y) ([bool]$sourceEntity.HoleCenter)
+    }
+    default {
+      $typeName = Convert-ObjectTypeName $sourceEntity.Type
+      throw "No soporto recrear la entidad '$typeName' dentro del loop auxiliar."
+    }
+  }
+}
+
+function Copy-ProfilePathToSketch($app, $targetSketch, $profilePath) {
+  $createdEntities = @()
+  $pointCache = @{}
+
+  for ($i = 1; $i -le $profilePath.Count; $i++) {
+    $createdEntities += Copy-PlanarSketchEntityToSketch $app $targetSketch $profilePath.Item($i).SketchEntity $pointCache
+  }
+
+  Connect-PlanarSketchEntityEndpoints $targetSketch $createdEntities
+
+  return @($createdEntities)
+}
+
+function Create-ProjectedCutLoopSketch($app, $componentDefinition, $sourceSketch, $profilePath, [int]$pathIndex) {
+  $loopSketchName = New-UniquePlanarSketchName $componentDefinition ("$([string]$sourceSketch.Name)_loop_$pathIndex")
+  $loopSketch = $componentDefinition.Sketches.Add($sourceSketch.PlanarEntity)
+  $loopSketch.Name = $loopSketchName
+
+  try {
+    $null = Copy-ProfilePathToSketch $app $loopSketch $profilePath
+  } catch {
+    try {
+      $loopSketch.Delete()
+    } catch {
+    }
+
+    throw "No pude proyectar el path $pathIndex a un sketch auxiliar. $($_.Exception.Message)"
+  }
+
+  $profiles = @(Get-SketchProfileSummaries $loopSketch)
+  if ($profiles.Count -eq 0) {
+    try {
+      $null = $loopSketch.Profiles.AddForSolid()
+      $profiles = @(Get-SketchProfileSummaries $loopSketch)
+    } catch {
+    }
+  }
+
+  if ($profiles.Count -eq 0) {
+    try {
+      $loopSketch.Delete()
+    } catch {
+    }
+
+    throw "El sketch auxiliar '$loopSketchName' no genero un perfil cerrable."
+  }
+
+  return [ordered]@{
+    pathIndex = $pathIndex
+    sketchName = [string]$loopSketch.Name
+    profileIndex = 1
+    entityCount = [int]$loopSketch.SketchEntities.Count
+    areaCm2 = $profiles[0].areaCm2
+    perimeterCm = $profiles[0].perimeterCm
+    centroidCm = $profiles[0].centroidCm
+  }
+}
+
+function Materialize-SketchLoopProfiles($app, $sketch) {
+  $combinedProfileIndex = $null
+  $seedProfile = $null
+
+  if ($sketch.Profiles.Count -eq 0) {
+    try {
+      $seedProfile = $sketch.Profiles.AddForSolid()
+      $combinedProfileIndex = [int]$sketch.Profiles.Count
+    } catch {
+      try {
+        $seedProfile = $sketch.Profiles.AddForSurface()
+        $combinedProfileIndex = [int]$sketch.Profiles.Count
+      } catch {
+        throw "No pude crear un profile planar utilizable desde el projected cut. Solid: $($_.Exception.Message)"
+      }
+    }
+  } else {
+    $seedProfile = $sketch.Profiles.Item(1)
+    $combinedProfileIndex = 1
+  }
+
+  $loopProfileIndices = @()
+  $loopSketches = @()
+  $loopErrors = @()
+
+  if ($seedProfile.Count -gt 1) {
+    for ($i = 1; $i -le $seedProfile.Count; $i++) {
+      $profilePath = $seedProfile.Item($i)
+
+      if ([bool]$profilePath.TextBoxPath) {
+        continue
+      }
+
+      try {
+        $loopSketches += Create-ProjectedCutLoopSketch $app $componentDefinition $sketch $profilePath $i
+      } catch {
+        $loopErrors += "path $($i): $($_.Exception.Message)"
+      }
+    }
+  }
+
+  if (($seedProfile.Count -gt 1) -and ($loopSketches.Count -eq 0) -and ($loopErrors.Count -gt 0)) {
+    throw "No pude materializar ningun loop auxiliar. $($loopErrors -join ' | ')"
+  }
+
+  return [ordered]@{
+    combinedProfileIndex = $combinedProfileIndex
+    loopProfileIndices = @($loopProfileIndices)
+    loopSketches = @($loopSketches)
+    profiles = @(Get-SketchProfileSummaries $sketch)
   }
 }
 
@@ -7502,6 +7971,7 @@ export async function inspectInventorSketch(
   InventorCommandResult<{
     document: InventorDocumentSummary;
     sketch: InventorSketchSummary;
+    profiles: InventorSketchProfileSummary[];
     constraintStatus: InventorSketchConstraintStatusSummary;
     points: InventorSketchPointSummary[];
     lines: InventorSketchLineSummary[];
@@ -7522,6 +7992,7 @@ export async function inspectInventorSketch(
   return runInventorJson<{
     document: InventorDocumentSummary;
     sketch: InventorSketchSummary;
+    profiles: InventorSketchProfileSummary[];
     constraintStatus: InventorSketchConstraintStatusSummary;
     points: InventorSketchPointSummary[];
     lines: InventorSketchLineSummary[];
@@ -7544,6 +8015,8 @@ ${payload}
 '@
 $componentDefinition = $doc.ComponentDefinition
 $sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+$sketchSummary = Get-SketchSummary $sketch
+$profiles = @(Get-SketchProfileSummaries $sketch)
 $points = @()
 $lines = @()
 $circles = @()
@@ -7607,7 +8080,8 @@ for ($i = 1; $i -le $sketch.CircularPatterns.Count; $i++) {
 
 $result = [ordered]@{
   document = Get-DocumentSummary $doc
-  sketch = Get-SketchSummary $sketch
+  sketch = $sketchSummary
+  profiles = $profiles
   constraintStatus = Get-SketchConstraintStatusSummary $sketch
   points = $points
   lines = $lines
@@ -7784,6 +8258,70 @@ $result = [ordered]@{
   createdProfile = $createdProfile
   profiles = $profiles
   intersectionCurves = $intersectionCurves
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function createInventorProjectedCutSection(
+  input: InventorProjectedCutSectionInput,
+): Promise<InventorCommandResult<InventorProjectedCutSectionSummary>> {
+  const payload = JSON.stringify({
+    plane: input.plane ?? "xy",
+    workPlaneName: input.workPlaneName ?? null,
+    sketchName: input.sketchName ?? null,
+  });
+
+  return runInventorJson<InventorProjectedCutSectionSummary>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$workPlane = Resolve-WorkPlane $componentDefinition ([string]$payload.plane) ([string]$payload.workPlaneName)
+$sketch = $componentDefinition.Sketches.Add($workPlane)
+
+if (-not [string]::IsNullOrWhiteSpace([string]$payload.sketchName)) {
+  $sketch.Name = [string]$payload.sketchName
+}
+
+try {
+  $projectedCut = $sketch.ProjectedCuts.Add()
+} catch {
+  $sketch.Delete()
+  throw "No pude crear el projected cut sobre el plano '$([string]$workPlane.Name)'. $($_.Exception.Message)"
+}
+
+$projectedCutEntityCount = [int]$projectedCut.SketchEntities.Count
+
+if ($projectedCutEntityCount -eq 0) {
+  $sketch.Delete()
+  throw "El projected cut sobre el plano '$([string]$workPlane.Name)' no genero entidades de sketch."
+}
+
+try {
+  $profileMaterialization = Materialize-SketchLoopProfiles $app $sketch
+} catch {
+  throw "Cree el projected cut en '$([string]$sketch.Name)', pero no pude materializar perfiles seleccionables. $($_.Exception.Message)"
+}
+
+if ($profileMaterialization.profiles.Count -eq 0) {
+  throw "Cree el projected cut en '$([string]$sketch.Name)', pero el sketch no produjo perfiles cerrados seleccionables."
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  sketch = Get-SketchSummary $sketch
+  workPlaneName = [string]$workPlane.Name
+  projectedCutCount = [int]$sketch.ProjectedCuts.Count
+  projectedCutEntityCount = $projectedCutEntityCount
+  combinedProfileIndex = $profileMaterialization.combinedProfileIndex
+  loopProfileIndices = @($profileMaterialization.loopProfileIndices)
+  loopSketches = @($profileMaterialization.loopSketches)
+  profiles = $profileMaterialization.profiles
 }
 
 Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))

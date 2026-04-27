@@ -436,6 +436,15 @@ Lista los sketches de la pieza activa para elegir cual editar o reutilizar.
 
 Devuelve estado de restricciones, puntos, lineas, circulos, arcos, elipses, splines, textos, imagenes y sketch patterns existentes con indices por coleccion para editarlo.
 
+Ahora tambien expone `profiles[]` del sketch planar con:
+
+- `pathCount`
+- `areaCm2`
+- `perimeterCm`
+- `centroidCm`
+
+Esto sirve para decidir que `profileIndex` usar cuando el sketch se emplea como seccion de loft o extrude.
+
 ### `inventor_list_3d_sketches`
 
 Lista los `3D sketches` de la pieza activa para reutilizar perfiles 3D, rails y secciones extraidas desde un body de referencia.
@@ -462,6 +471,22 @@ Si `createProfile=true`, ahora acepta `profileMode = auto|solid|surface`:
 - `solid` fuerza perfil cerrado
 - `surface` fuerza perfil abierto
 
+### `inventor_create_projected_cut_section`
+
+Crea un `sketch` planar con `Project Cut Edges` sobre un `work plane` y luego materializa perfiles 2D seleccionables por indice.
+
+Es la via recomendada cuando:
+
+- una seccion 3D deja multiples loops o paths ambiguos
+- necesitas elegir un contorno puntual por `profileIndex` para un loft
+- quieres inspeccionar area y centroides de cada perfil antes de loftar
+
+El resultado devuelve:
+
+- `combinedProfileIndex` para el perfil combinado
+- `loopProfileIndices` para perfiles por loop
+- `profiles[]` con `pathCount`, `areaCm2`, `perimeterCm` y `centroidCm`
+
 ### `inventor_rename_sketch`
 
 Renombra un sketch existente para mantener referencias estables entre iteraciones.
@@ -486,9 +511,10 @@ Para esos casos, la prioridad recomendada es:
 2. si la pieza es de revolucion, usa `inventor_revolve_sketch`
 3. si cambia por secciones, usa `inventor_create_loft`
 4. si tienes un body de referencia y necesitas seguir labios, cavidades o relieves, primero extrae secciones con `inventor_create_3d_intersection_curve`
-5. cuando la transicion lo pida, usa `inventor_create_loft` con `guideRails`
-6. si necesitas espesor, aplica `inventor_create_shell` despues de obtener la forma suave principal
-7. agrega `tangent`, `concentric`, `equal_radius` o `smooth` constraints para mantener continuidad entre curvas
+5. si la seccion 3D deja loops ambiguos, pasa a `inventor_create_projected_cut_section` para obtener perfiles 2D seleccionables por indice
+6. cuando la transicion lo pida, usa `inventor_create_loft` con `guideRails`
+7. si necesitas espesor, aplica `inventor_create_shell` despues de obtener la forma suave principal
+8. agrega `tangent`, `concentric`, `equal_radius` o `smooth` constraints para mantener continuidad entre curvas
 
 Para referencias externas:
 

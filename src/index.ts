@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { getDefaultMultimodalModel, getMultimodalProvider } from "./openai.js";
-import { activateInventorAddIn, addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventor3dIntersectionCurve, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPlanePlanePoint, createInventorWorkPlaneThreePoints, createInventorWorkPlaneTwoPlanes, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, executeInventorCommand, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, importInventorMeshFile, inspectDesktopWindow, inspectInventor3dSketch, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventor3dFinditUiPage, inspectInventorActiveDocument, invokeDesktopElement, invokeInventor3dFinditUiAction, listDesktopWindows, listInventor3dSketches, listInventorAddIns, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorControlDefinitions, listInventorDocuments, listInventorMeshFeatureSets, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, listInventor3dFinditUiResults, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventor3dFinditUiResult, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, searchInventor3dFinditUi, setDesktopElementValue, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
+import { activateInventorAddIn, addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventor3dIntersectionCurve, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedCutSection, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPlanePlanePoint, createInventorWorkPlaneThreePoints, createInventorWorkPlaneTwoPlanes, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, executeInventorCommand, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, importInventorMeshFile, inspectDesktopWindow, inspectInventor3dSketch, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventor3dFinditUiPage, inspectInventorActiveDocument, invokeDesktopElement, invokeInventor3dFinditUiAction, listDesktopWindows, listInventor3dSketches, listInventorAddIns, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorControlDefinitions, listInventorDocuments, listInventorMeshFeatureSets, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, listInventor3dFinditUiResults, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventor3dFinditUiResult, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, searchInventor3dFinditUi, setDesktopElementValue, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
 const defaultMultimodalProvider = getMultimodalProvider();
 const defaultMultimodalModel = getDefaultMultimodalModel(defaultMultimodalProvider);
 const vector3Schema = z.tuple([z.number(), z.number(), z.number()]);
@@ -176,6 +176,33 @@ const inventorSketchSummarySchema = z.object({
     planeName: z.string(),
     entityCount: z.number(),
     profilesCount: z.number(),
+});
+const inventorSketchProfilePathSchema = z.object({
+    index: z.number(),
+    entityCount: z.number(),
+    addsMaterial: z.boolean(),
+    textBoxPath: z.boolean(),
+});
+const inventorSketchProfileSchema = z.object({
+    index: z.number(),
+    pathCount: z.number(),
+    entityCount: z.number(),
+    addsMaterialPathCount: z.number(),
+    removesMaterialPathCount: z.number(),
+    textBoxPathCount: z.number(),
+    areaCm2: z.number().nullable(),
+    perimeterCm: z.number().nullable(),
+    centroidCm: point2Schema.nullable(),
+    paths: z.array(inventorSketchProfilePathSchema),
+});
+const inventorProjectedCutLoopSketchSchema = z.object({
+    pathIndex: z.number(),
+    sketchName: z.string(),
+    profileIndex: z.number(),
+    entityCount: z.number(),
+    areaCm2: z.number().nullable(),
+    perimeterCm: z.number().nullable(),
+    centroidCm: point2Schema.nullable(),
 });
 const inventor3dSketchSummarySchema = z.object({
     name: z.string(),
@@ -2780,6 +2807,7 @@ server.registerTool("inventor_inspect_sketch", {
     outputSchema: {
         document: inventorDocumentSummarySchema,
         sketch: inventorSketchSummarySchema,
+        profiles: z.array(inventorSketchProfileSchema),
         constraintStatus: inventorSketchConstraintStatusSchema,
         points: z.array(inventorSketchPointSchema),
         lines: z.array(inventorSketchLineSchema),
@@ -2796,11 +2824,14 @@ server.registerTool("inventor_inspect_sketch", {
     },
 }, async ({ sketchName }) => {
     const { result } = await inspectInventorSketch(sketchName);
+    const profileSummary = result.profiles.length === 0
+        ? "sin perfiles materializados"
+        : result.profiles.map((profile) => `p${profile.index}: ${profile.pathCount} paths, area=${profile.areaCm2 ?? "n/a"} cm2`).join("; ");
     return {
         content: [
             {
                 type: "text",
-                text: `${result.sketch.name}: estado=${result.constraintStatus.name}, ${result.points.length} puntos, ${result.lines.length} lineas, ${result.circles.length} circulos, ${result.arcs.length} arcos, ${result.ellipses.length} elipses, ${result.ellipticalArcs.length} arcos elipticos, ${result.splines.length} splines, ${result.controlPointSplines.length} control point splines, ${result.textBoxes.length} textos, ${result.sketchImages.length} imagenes, ${result.rectangularPatterns.length} patrones rectangulares y ${result.circularPatterns.length} patrones circulares`,
+                text: `${result.sketch.name}: estado=${result.constraintStatus.name}, ${result.points.length} puntos, ${result.lines.length} lineas, ${result.circles.length} circulos, ${result.arcs.length} arcos, ${result.ellipses.length} elipses, ${result.ellipticalArcs.length} arcos elipticos, ${result.splines.length} splines, ${result.controlPointSplines.length} control point splines, ${result.textBoxes.length} textos, ${result.sketchImages.length} imagenes, ${result.rectangularPatterns.length} patrones rectangulares y ${result.circularPatterns.length} patrones circulares. ${profileSummary}`,
             },
         ],
         structuredContent: result,
@@ -2888,6 +2919,44 @@ server.registerTool("inventor_create_3d_intersection_curve", {
             {
                 type: "text",
                 text: `3D sketch creado: ${result.sketch.name} sobre ${result.workPlaneName} con ${result.profiles.length} profiles3D y ${result.intersectionCurves.length} curvas de interseccion`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_projected_cut_section", {
+    title: "Inventor Create Projected Cut Section",
+    description: "Crea un sketch planar con Project Cut Edges sobre un work plane y materializa perfiles 2D seleccionables por indice para usar luego en lofts.",
+    inputSchema: {
+        plane: z.enum(["xy", "xz", "yz"]).default("xy").optional(),
+        workPlaneName: z.string().optional(),
+        sketchName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        sketch: inventorSketchSummarySchema,
+        workPlaneName: z.string(),
+        projectedCutCount: z.number(),
+        projectedCutEntityCount: z.number(),
+        combinedProfileIndex: z.number().nullable(),
+        loopProfileIndices: z.array(z.number()),
+        loopSketches: z.array(inventorProjectedCutLoopSketchSchema),
+        profiles: z.array(inventorSketchProfileSchema),
+    },
+}, async ({ plane = "xy", workPlaneName, sketchName }) => {
+    const { result } = await createInventorProjectedCutSection({
+        plane,
+        workPlaneName,
+        sketchName,
+    });
+    const loopSketchSummary = result.loopSketches.length === 0
+        ? "sin loop sketches auxiliares"
+        : result.loopSketches.map((entry) => `${entry.sketchName}(p${entry.profileIndex})`).join(", ");
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Seccion planar creada: ${result.sketch.name} sobre ${result.workPlaneName} con ${result.profiles.length} perfiles base. combined=${result.combinedProfileIndex ?? "n/a"}, loopProfiles=${result.loopProfileIndices.join(", ") || "ninguno"}, loopSketches=${loopSketchSummary}`,
             },
         ],
         structuredContent: result,
@@ -7070,6 +7139,7 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                     ],
                     creationTools: [
                         "inventor_create_planar_sketch",
+                        "inventor_create_projected_cut_section",
                         "inventor_create_work_plane_offset",
                         "inventor_create_work_plane_three_points",
                         "inventor_create_work_plane_two_planes",
@@ -7312,7 +7382,7 @@ server.registerResource("inventor-benchmark-prompts", "mcp-codex://inventor/benc
                         {
                             id: "protruding_side_detail",
                             prompt: "agrega unos labios o rebordes que sobresalen de un cuerpo base curvo",
-                            shouldUse: ["yz_or_xz_sketch", "inventor_create_work_plane_plane_point_or_three_points", "inventor_create_3d_intersection_curve", "inventor_create_loft_or_sweep_or_rib"],
+                            shouldUse: ["yz_or_xz_sketch", "inventor_create_work_plane_plane_point_or_three_points", "inventor_create_3d_intersection_curve_or_inventor_create_projected_cut_section", "inventor_create_loft_or_sweep_or_rib"],
                             shouldAvoid: ["xy_only", "front_face_extrude_of_side_profile"],
                             passCriteria: ["detail follows intended side silhouette", "feature is not flattened into entry face"]
                         },
@@ -7382,6 +7452,7 @@ Estas reglas se aplican a TODAS las operaciones de Inventor en esta sesion.
 - Para formas axialmente simetricas (domos, tapas, botellas): usa inventor_revolve_sketch con perfil curvo.
 - Para formas que cambian por secciones (carcasas, morros): usa inventor_create_loft entre perfiles curvos.
 - Si ya existe un body de referencia usable y la forma tiene labios, cavidades o relieves suaves: primero extrae secciones con inventor_create_3d_intersection_curve.
+- Si la interseccion 3D deja loops ambiguos o multiples paths dificiles de elegir, crea una seccion planar con inventor_create_projected_cut_section para obtener perfiles 2D seleccionables por indice.
 - Para labios o relieves organicos, prefiere loft por secciones y, si hace falta controlar el borde, usa guideRails en vez de cilindros o extrusiones simples.
 - Si inspeccionas un 3D sketch y ves paths abiertos o no planares, no fuerces un loft solido: usa inventor_create_loft con operation=surface o rehace la seccion para cerrarla.
 - Si un 3D sketch devuelve multiples paths ambiguos, asume riesgo alto de fallo en el loft y aisla mejor la seccion antes de seguir.
