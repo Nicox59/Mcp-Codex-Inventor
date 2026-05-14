@@ -412,16 +412,17 @@ Para iterar sin abrir otro `.ipt` cada vez:
 48. si la pieza debe parecer un objeto concreto o seguir un estilo reconocible, pasa referencias visuales a `inventor_multimodal_review_part_3d` o `inventor_design_with_review`
 49. si el modelo dice haber agregado algo pero no se ve reflejado, usa referencias + review multimodal para detectar esa brecha
 50. si `inventor_design_with_review` devuelve `needs_revision` o `blocked`, no reportes exito: corrige primero y vuelve a correrlo
-51. si necesitas mirar el interior de una pieza o detectar geometria cortada, usa `inventor_capture_section_views`
+51. si necesitas mirar el interior de una pieza o detectar geometria cortada, usa `inventor_capture_section_views`; en detalles desplazados usa `offset` o `centerOccurrenceName`
 52. en ensamblajes, revisa `inventor_list_occurrences` y `inventor_list_assembly_relationships` antes de concluir que el armado esta coherente
-53. usa `inventor_analyze_interference` antes de dar por valido un ensamblaje para detectar choques reales 3D
+53. confirma el documento activo si hay varios abiertos y usa `inventor_analyze_interference` antes de dar por valido un ensamblaje para detectar choques reales 3D
 54. usa `inventor_get_occurrence_dof` o `inventor_validate_assembly` para detectar piezas flotando o subdefinidas
 55. si necesitas revisar el ajuste entre dos componentes concretos, usa `inventor_measure_min_distance`
-56. si sospechas que una pieza queda escondida o internamente tapada, usa `inventor_find_visible_occurrences`
-57. si necesitas una revision visual multivista, genera imagenes con `inventor_capture_views`
-58. si un sketch auxiliar ya no se reutilizara, borralo con `inventor_delete_sketch`
-59. si creaste work planes, work axes o work points auxiliares, borralos con sus tools `delete` para no saturar el `.ipt`
-60. al terminar pruebas o exploracion sobre `.ipt` temporales del MCP, usa `inventor_close_mcp_temp_documents`
+56. para confirmar que un pin, eje o gancho cilindrico atraviesa un agujero, usa `inventor_list_occurrence_faces` y `inventor_analyze_cylindrical_fit`; cero interferencia no prueba encaje
+57. si sospechas que una pieza queda escondida o internamente tapada, usa `inventor_find_visible_occurrences`
+58. si necesitas una revision visual multivista, genera imagenes con `inventor_capture_views`
+59. si un sketch auxiliar ya no se reutilizara, borralo con `inventor_delete_sketch`
+60. si creaste work planes, work axes o work points auxiliares, borralos con sus tools `delete` para no saturar el `.ipt`
+61. al terminar pruebas o exploracion sobre `.ipt` temporales del MCP, usa `inventor_close_mcp_temp_documents`
 
 ### `inventor_list_user_parameters`
 
@@ -1013,6 +1014,8 @@ Lista los `constraints` y `joints` del ensamblaje activo para exponer la logica 
 
 Analiza interferencias entre ocurrencias del ensamblaje activo y devuelve colisiones reales 3D con volumen y centroide.
 
+Usa una coleccion COM de ocurrencias como entrada principal. Si Inventor rechaza el analisis global, cae a un analisis par-a-par con dos `ObjectCollection` y devuelve `interferenceAnalysisErrors` sin tumbar toda la tool.
+
 ### `inventor_get_occurrence_dof`
 
 Devuelve los grados de libertad remanentes de las ocurrencias del ensamblaje activo para detectar piezas flotando o con movilidad no prevista.
@@ -1020,6 +1023,18 @@ Devuelve los grados de libertad remanentes de las ocurrencias del ensamblaje act
 ### `inventor_measure_min_distance`
 
 Mide la distancia minima entre dos ocurrencias del ensamblaje activo.
+
+### `inventor_analyze_cylindrical_fit`
+
+Comprueba un encaje cilindrico entre una cara tipo pin/gancho y una cara tipo agujero:
+
+- radio de pin y agujero
+- angulo entre ejes
+- offset entre ejes
+- holgura radial nominal y minima
+- estado `fits`, `too_tight`, `interferes`, `not_parallel` o `invalid_geometry`
+
+Flujo recomendado: primero usa `inventor_list_occurrence_faces` para ubicar las caras cilindricas y luego pasa `pinOccurrenceName`, `pinFaceIndex`, `holeOccurrenceName` y `holeFaceIndex`.
 
 ### `inventor_validate_assembly`
 
@@ -1029,6 +1044,7 @@ Ejecuta una validacion compuesta del ensamblaje activo y resume:
 - DOF remanentes
 - ocurrencias sin relaciones
 - interferencias
+- errores de analisis de interferencia por par, si los hay
 - pares con clearance menor al umbral
 
 ### `inventor_add_occurrence`
@@ -1037,7 +1053,7 @@ Inserta una pieza o subensamblaje en el ensamblaje activo con traslacion precisa
 
 ### `inventor_list_occurrence_faces`
 
-Lista las faces de una ocurrencia del ensamblaje activo, incluyendo `surfaceTypeName`.
+Lista las faces de una ocurrencia del ensamblaje activo, incluyendo `surfaceTypeName`. Las caras cilindricas incluyen tambien `cylinder.basePointCm`, `cylinder.axisVector` y `cylinder.radiusCm`.
 
 ### `inventor_list_occurrence_edges`
 
@@ -1086,6 +1102,8 @@ Captura vistas bitmap del documento activo en `front`, `back`, `left`, `right`, 
 ### `inventor_capture_section_views`
 
 Captura vistas bitmap con corte/seccion del documento activo usando un plano base o work plane para inspeccionar volumen interno.
+
+Tambien puede crear planos de seccion temporales con `offset`/`offsetUnits` o centrar el corte en una ocurrencia de ensamblaje con `centerOccurrenceName`. Para cortes `quarter` o `three_quarter`, existen los equivalentes `secondOffset`, `secondOffsetUnits` y `secondCenterOccurrenceName`.
 
 ### `inventor_find_visible_occurrences`
 

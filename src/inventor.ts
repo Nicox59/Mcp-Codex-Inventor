@@ -423,6 +423,11 @@ export type InventorSketchDimensionSummary = {
 
 export type InventorPartFeatureSummary = {
   name: string;
+  featureType?: string;
+  suppressed?: boolean;
+  healthStatusCode?: number | null;
+  healthStatusName?: string | null;
+  healthError?: string | null;
   operation: string;
   profileIndex: number;
   bodyCount: number;
@@ -628,6 +633,12 @@ export type InventorBodyEdgeSummary = {
   endPointCm: [number, number, number];
 };
 
+export type InventorCylinderGeometrySummary = {
+  basePointCm: [number, number, number];
+  axisVector: [number, number, number];
+  radiusCm: number;
+};
+
 export type InventorSurfaceBodySummary = {
   index: number;
   faceCount: number;
@@ -642,6 +653,7 @@ export type InventorOccurrenceFaceSummary = {
   surfaceTypeName: string | null;
   area: number;
   normal: [number, number, number] | null;
+  cylinder: InventorCylinderGeometrySummary | null;
 };
 
 export type InventorBodyFaceSummary = {
@@ -650,6 +662,7 @@ export type InventorBodyFaceSummary = {
   surfaceTypeName: string | null;
   area: number;
   normal: [number, number, number] | null;
+  cylinder: InventorCylinderGeometrySummary | null;
 };
 
 export type InventorWorkPlaneSummary = {
@@ -2120,9 +2133,19 @@ export type InventorInterferenceSummary = {
   interferenceBody: InventorSurfaceBodySummary | null;
 };
 
+export type InventorInterferenceAnalysisError = {
+  occurrenceOne: string | null;
+  occurrenceTwo: string | null;
+  occurrenceNames: string[];
+  stage: "all" | "pair";
+  error: string;
+};
+
 export type InventorAssemblyInterferenceReport = {
   document: InventorDocumentSummary;
   analyzedOccurrenceNames: string[];
+  interferenceAnalysisMethod: "single_set" | "pair_fallback" | "skipped";
+  interferenceAnalysisErrors: InventorInterferenceAnalysisError[];
   interferenceCount: number;
   interferences: InventorInterferenceSummary[];
 };
@@ -2181,8 +2204,14 @@ export type InventorCaptureSectionViewsInput = {
   sectionType?: InventorSectionViewType;
   plane?: InventorSketchPlane;
   workPlaneName?: string;
+  offset?: number;
+  offsetUnits?: InventorLengthUnits;
+  centerOccurrenceName?: string;
   secondPlane?: InventorSketchPlane;
   secondWorkPlaneName?: string;
+  secondOffset?: number;
+  secondOffsetUnits?: InventorLengthUnits;
+  secondCenterOccurrenceName?: string;
   views?: InventorCaptureViewName[];
   width?: number;
   height?: number;
@@ -2196,6 +2225,9 @@ export type InventorCaptureSectionViewsSummary = {
   sectionType: InventorSectionViewType;
   sectionPlaneName: string;
   secondSectionPlaneName: string | null;
+  sectionOffsetCm: number | null;
+  secondSectionOffsetCm: number | null;
+  temporarySectionPlaneNames: string[];
   width: number;
   height: number;
   fit: boolean;
@@ -2404,6 +2436,49 @@ export type InventorMinimumDistanceSummary = {
   error: string | null;
 };
 
+export type InventorCylindricalFaceReferenceSummary = {
+  occurrenceName: string;
+  bodyIndex: number;
+  faceIndex: number;
+  radiusCm: number | null;
+  basePointCm: [number, number, number] | null;
+  axisVector: [number, number, number] | null;
+  surfaceTypeName: string | null;
+};
+
+export type InventorCylindricalFitStatus =
+  | "fits"
+  | "too_tight"
+  | "interferes"
+  | "not_parallel"
+  | "invalid_geometry";
+
+export type InventorCylindricalFitAnalysis = {
+  document: InventorDocumentSummary;
+  pin: InventorCylindricalFaceReferenceSummary;
+  hole: InventorCylindricalFaceReferenceSummary;
+  axisAngleDeg: number | null;
+  axisOffsetCm: number | null;
+  nominalRadialClearanceCm: number | null;
+  minimumRadialClearanceCm: number | null;
+  nominalDiameterClearanceCm: number | null;
+  requiredMinimumRadialClearanceCm: number;
+  axisToleranceDeg: number;
+  status: InventorCylindricalFitStatus;
+  warnings: string[];
+};
+
+export type InventorCylindricalFitInput = {
+  pinOccurrenceName: string;
+  pinFaceIndex: number;
+  holeOccurrenceName: string;
+  holeFaceIndex: number;
+  pinBodyIndex?: number;
+  holeBodyIndex?: number;
+  minimumRadialClearanceCm?: number;
+  axisToleranceDeg?: number;
+};
+
 export type InventorAssemblyValidationReport = {
   document: InventorDocumentSummary;
   analyzedOccurrenceNames: string[];
@@ -2414,6 +2489,8 @@ export type InventorAssemblyValidationReport = {
   unhealthyJointNames: string[];
   unconstrainedOccurrences: string[];
   floatingOccurrences: string[];
+  interferenceAnalysisMethod: "single_set" | "pair_fallback" | "skipped";
+  interferenceAnalysisErrors: InventorInterferenceAnalysisError[];
   interferenceCount: number;
   interferences: InventorInterferenceSummary[];
   dofReports: InventorOccurrenceDofSummary[];
@@ -3036,6 +3113,159 @@ function Resolve-WorkPlane($componentDefinition, [string]$plane, [string]$workPl
     'xz' { return $componentDefinition.WorkPlanes.Item(2) }
     'xy' { return $componentDefinition.WorkPlanes.Item(3) }
     default { throw "Plano no soportado: $plane" }
+  }
+}
+
+function Get-OccurrenceCenterCm($occurrence) {
+  $box = $null
+
+  try {
+    $box = $occurrence.PreciseRangeBox
+  } catch {
+    try {
+      $box = $occurrence.RangeBox
+    } catch {
+      $box = $null
+    }
+  }
+
+  if ($null -eq $box) {
+    throw "No pude obtener el centro de la ocurrencia '$([string]$occurrence.Name)'."
+  }
+
+  return @(
+    ([double]$box.MinPoint.X + [double]$box.MaxPoint.X) / 2.0,
+    ([double]$box.MinPoint.Y + [double]$box.MaxPoint.Y) / 2.0,
+    ([double]$box.MinPoint.Z + [double]$box.MaxPoint.Z) / 2.0
+  )
+}
+
+function Normalize-VectorComponents($vector) {
+  if ($null -eq $vector -or $vector.Count -lt 3) {
+    return $null
+  }
+
+  $x = [double]$vector[0]
+  $y = [double]$vector[1]
+  $z = [double]$vector[2]
+  $length = [Math]::Sqrt(($x * $x) + ($y * $y) + ($z * $z))
+
+  if ($length -le 0.0) {
+    return $null
+  }
+
+  return @($x / $length, $y / $length, $z / $length)
+}
+
+function Get-VectorDot($a, $b) {
+  return ([double]$a[0] * [double]$b[0]) + ([double]$a[1] * [double]$b[1]) + ([double]$a[2] * [double]$b[2])
+}
+
+function Get-VectorCross($a, $b) {
+  return @(
+    ([double]$a[1] * [double]$b[2]) - ([double]$a[2] * [double]$b[1]),
+    ([double]$a[2] * [double]$b[0]) - ([double]$a[0] * [double]$b[2]),
+    ([double]$a[0] * [double]$b[1]) - ([double]$a[1] * [double]$b[0])
+  )
+}
+
+function Get-VectorLength($vector) {
+  return [Math]::Sqrt(([double]$vector[0] * [double]$vector[0]) + ([double]$vector[1] * [double]$vector[1]) + ([double]$vector[2] * [double]$vector[2]))
+}
+
+function Get-PointDelta($fromPoint, $toPoint) {
+  return @(
+    [double]$toPoint[0] - [double]$fromPoint[0],
+    [double]$toPoint[1] - [double]$fromPoint[1],
+    [double]$toPoint[2] - [double]$fromPoint[2]
+  )
+}
+
+function Get-AxisAngleDeg($axisOne, $axisTwo) {
+  $unitOne = Normalize-VectorComponents $axisOne
+  $unitTwo = Normalize-VectorComponents $axisTwo
+
+  if (($null -eq $unitOne) -or ($null -eq $unitTwo)) {
+    return $null
+  }
+
+  $dot = [Math]::Abs((Get-VectorDot $unitOne $unitTwo))
+  $dot = [Math]::Min(1.0, [Math]::Max(-1.0, $dot))
+  return [Math]::Acos($dot) * 180.0 / [Math]::PI
+}
+
+function Get-AxisOffsetCm($pointOne, $axisOne, $pointTwo, $axisTwo) {
+  $unitOne = Normalize-VectorComponents $axisOne
+  $unitTwo = Normalize-VectorComponents $axisTwo
+
+  if (($null -eq $unitOne) -or ($null -eq $unitTwo)) {
+    return $null
+  }
+
+  $delta = Get-PointDelta $pointOne $pointTwo
+  $cross = Get-VectorCross $unitOne $unitTwo
+  $crossLength = Get-VectorLength $cross
+
+  if ($crossLength -gt 0.00000001) {
+    $crossUnit = @([double]$cross[0] / $crossLength, [double]$cross[1] / $crossLength, [double]$cross[2] / $crossLength)
+    return [Math]::Abs((Get-VectorDot $delta $crossUnit))
+  }
+
+  $distanceVector = Get-VectorCross $delta $unitOne
+  return Get-VectorLength $distanceVector
+}
+
+function Get-PlaneSignedOffsetCm($plane, $pointCm) {
+  $normal = Normalize-VectorComponents (Get-Vector3Summary $plane.Normal)
+  $rootPoint = Get-Point3Summary $plane.RootPoint
+
+  if (($null -eq $normal) -or ($null -eq $rootPoint)) {
+    throw 'No pude calcular el offset del plano de seccion.'
+  }
+
+  $dx = [double]$pointCm[0] - [double]$rootPoint[0]
+  $dy = [double]$pointCm[1] - [double]$rootPoint[1]
+  $dz = [double]$pointCm[2] - [double]$rootPoint[2]
+
+  return ($dx * [double]$normal[0]) + ($dy * [double]$normal[1]) + ($dz * [double]$normal[2])
+}
+
+function Resolve-SectionWorkPlane($app, $componentDefinition, [string]$plane, [string]$workPlaneName, $offset, [string]$offsetUnits, [string]$centerOccurrenceName) {
+  $baseWorkPlane = Resolve-WorkPlane $componentDefinition $plane $workPlaneName
+  $offsetCm = $null
+
+  if (-not [string]::IsNullOrWhiteSpace($centerOccurrenceName)) {
+    $occurrence = Get-OccurrenceRequired $componentDefinition $centerOccurrenceName
+    $centerCm = Get-OccurrenceCenterCm $occurrence
+    $offsetCm = Get-PlaneSignedOffsetCm $baseWorkPlane.Plane $centerCm
+  }
+
+  if ($null -ne $offset) {
+    $units = if ([string]::IsNullOrWhiteSpace($offsetUnits)) { 'mm' } else { $offsetUnits }
+    $offsetDeltaCm = Convert-LengthToCm ([double]$offset) $units
+    if ($null -eq $offsetCm) {
+      $offsetCm = $offsetDeltaCm
+    } else {
+      $offsetCm = [double]$offsetCm + $offsetDeltaCm
+    }
+  }
+
+  if ($null -eq $offsetCm) {
+    return [ordered]@{
+      workPlane = $baseWorkPlane
+      offsetCm = $null
+      temporary = $false
+    }
+  }
+
+  $offsetExpression = ([double]$offsetCm).ToString('G17', [System.Globalization.CultureInfo]::InvariantCulture) + ' cm'
+  $temporaryWorkPlane = $componentDefinition.WorkPlanes.AddByPlaneAndOffset($baseWorkPlane, $offsetExpression)
+  $temporaryWorkPlane.Name = '__mcp_section_plane_' + [Guid]::NewGuid().ToString('N')
+
+  return [ordered]@{
+    workPlane = $temporaryWorkPlane
+    offsetCm = [double]$offsetCm
+    temporary = $true
   }
 }
 
@@ -5237,8 +5467,47 @@ function Resolve-DimensionOrientation([string]$orientation) {
   }
 }
 
+function Get-CylinderGeometrySummary($geometry) {
+  if ($null -eq $geometry) {
+    return $null
+  }
+
+  $basePoint = $null
+  $axisVector = $null
+  $radius = $null
+
+  try {
+    $basePoint = Get-Point3Summary $geometry.BasePoint
+    $axisVector = Get-Vector3Summary $geometry.AxisVector
+    $radius = [double]$geometry.Radius
+  } catch {
+    try {
+      $basePointData = New-Object 'double[]' 3
+      $axisVectorData = New-Object 'double[]' 3
+      [double]$radiusValue = 0
+      $geometry.GetCylinderData([ref]$basePointData, [ref]$axisVectorData, [ref]$radiusValue)
+      $basePoint = @($basePointData | ForEach-Object { [double]$_ })
+      $axisVector = @($axisVectorData | ForEach-Object { [double]$_ })
+      $radius = [double]$radiusValue
+    } catch {
+      return $null
+    }
+  }
+
+  if (($null -eq $basePoint) -or ($null -eq $axisVector) -or ($null -eq $radius)) {
+    return $null
+  }
+
+  return [ordered]@{
+    basePointCm = $basePoint
+    axisVector = $axisVector
+    radiusCm = $radius
+  }
+}
+
 function Get-FaceSummary($face, [int]$index) {
   $normal = $null
+  $cylinder = $null
 
   try {
     $normal = @(
@@ -5250,12 +5519,19 @@ function Get-FaceSummary($face, [int]$index) {
     $normal = $null
   }
 
+  try {
+    $cylinder = Get-CylinderGeometrySummary $face.Geometry
+  } catch {
+    $cylinder = $null
+  }
+
   return [ordered]@{
     index = $index
     surfaceType = [int]$face.SurfaceType
     surfaceTypeName = Convert-SurfaceTypeName $face.SurfaceType
     area = [double]$face.Evaluator.Area
     normal = $normal
+    cylinder = $cylinder
   }
 }
 
@@ -5373,6 +5649,9 @@ function Get-SurfaceBodyValidationSummary($body, [int]$index) {
 function Get-PartFeatureListEntry($feature, [string]$featureType) {
   $operation = $null
   $bodyCount = $null
+  $healthStatusCode = $null
+  $healthStatusName = $null
+  $healthError = $null
 
   try {
     $operation = Convert-FeatureOperationLabel $feature.Operation
@@ -5392,10 +5671,20 @@ function Get-PartFeatureListEntry($feature, [string]$featureType) {
     }
   }
 
+  try {
+    $healthStatusCode = [int]$feature.HealthStatus
+    $healthStatusName = Convert-HealthStatusName $feature.HealthStatus
+  } catch {
+    $healthError = $_.Exception.Message
+  }
+
   return [ordered]@{
     name = [string]$feature.Name
     featureType = $featureType
     suppressed = [bool]$feature.Suppressed
+    healthStatusCode = $healthStatusCode
+    healthStatusName = $healthStatusName
+    healthError = $healthError
     operation = $operation
     bodyCount = $bodyCount
   }
@@ -5426,14 +5715,32 @@ function Get-Vector3Summary($vector) {
 }
 
 function Get-VectorEnumeratorSummary($vectors) {
-  $items = @()
+  [object[]]$items = @()
 
   if ($null -eq $vectors) {
-    return $items
+    return @()
   }
 
-  for ($i = 1; $i -le [int]$vectors.Count; $i++) {
-    $items += Get-Vector3Summary $vectors.Item($i)
+  try {
+    for ($i = 1; $i -le [int]$vectors.Count; $i++) {
+      $items += ,(Get-Vector3Summary $vectors.Item($i))
+    }
+  } catch {
+    try {
+      foreach ($vector in $vectors) {
+        $items += ,(Get-Vector3Summary $vector)
+      }
+    } catch {
+      return @()
+    }
+  }
+
+  if ($items.Count -eq 0) {
+    return @()
+  }
+
+  if ($items.Count -eq 1) {
+    return ,$items[0]
   }
 
   return $items
@@ -5666,12 +5973,34 @@ function Get-MeshFeatureSetSummary($meshFeatureSet, [int]$index) {
 
 function Get-MatrixSummary($matrix) {
   if ($null -eq $matrix) {
-    return @()
+    return @(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
   }
 
-  $cells = New-Object 'double[]' 16
-  $matrix.GetMatrixData([ref]$cells)
-  return @($cells | ForEach-Object { [double]$_ })
+  try {
+    $cells = New-Object 'double[]' 16
+    $matrix.GetMatrixData([ref]$cells)
+    if ($cells.Count -eq 16) {
+      return @($cells | ForEach-Object { [double]$_ })
+    }
+  } catch {
+  }
+
+  $items = @()
+  for ($row = 1; $row -le 4; $row++) {
+    for ($column = 1; $column -le 4; $column++) {
+      try {
+        $items += [double]$matrix.Cell($row, $column)
+      } catch {
+        if ($row -eq $column) {
+          $items += 1.0
+        } else {
+          $items += 0.0
+        }
+      }
+    }
+  }
+
+  return $items
 }
 
 function Convert-ObjectTypeName($type) {
@@ -6107,6 +6436,9 @@ function Get-OccurrenceDofSummary($occurrence) {
     $error = $_.Exception.Message
   }
 
+  $translationVectorSummaries = @(Get-VectorEnumeratorSummary $translationVectors)
+  $rotationVectorSummaries = @(Get-VectorEnumeratorSummary $rotationVectors)
+
   return [ordered]@{
     name = [string]$occurrence.Name
     grounded = [bool]$occurrence.Grounded
@@ -6114,8 +6446,8 @@ function Get-OccurrenceDofSummary($occurrence) {
     available = $available
     translationDegreesCount = [int]$translationDegreesCount
     rotationDegreesCount = [int]$rotationDegreesCount
-    translationVectorsCm = Get-VectorEnumeratorSummary $translationVectors
-    rotationVectorsCm = Get-VectorEnumeratorSummary $rotationVectors
+    translationVectorsCm = $translationVectorSummaries
+    rotationVectorsCm = $rotationVectorSummaries
     dofCenterCm = Get-Point3Summary $dofCenter
     hasAnyDegreesOfFreedom = (([int]$translationDegreesCount + [int]$rotationDegreesCount) -gt 0)
     error = $error
@@ -6197,40 +6529,119 @@ function Get-OccurrenceDistanceSweepSummary($app, $selectedOccurrences, $clearan
   }
 }
 
-function Get-InterferenceSummaries($app, $componentDefinition, $selectedOccurrences) {
+function New-OccurrenceObjectCollection($app, $occurrences) {
+  $collection = $app.TransientObjects.CreateObjectCollection()
+
+  foreach ($occurrence in @($occurrences)) {
+    if ($null -ne $occurrence) {
+      $collection.Add($occurrence) | Out-Null
+    }
+  }
+
+  return $collection
+}
+
+function Convert-InterferenceResultsToSummaries($interferenceResults) {
   $interferences = @()
 
-  for ($i = 0; $i -lt $selectedOccurrences.Count; $i++) {
-    for ($j = $i + 1; $j -lt $selectedOccurrences.Count; $j++) {
-      $occurrenceOne = $selectedOccurrences[$i]
-      $occurrenceTwo = $selectedOccurrences[$j]
-      $set = $app.TransientObjects.CreateObjectCollection()
-      $set.Add($occurrenceOne) | Out-Null
-      $pairResults = $componentDefinition.AnalyzeInterference($set, $occurrenceTwo)
+  if ($null -eq $interferenceResults) {
+    return @()
+  }
 
-      foreach ($pairResult in $pairResults) {
-        $bodySummary = $null
+  for ($i = 1; $i -le [int]$interferenceResults.Count; $i++) {
+    $pairResult = $interferenceResults.Item($i)
+    $bodySummary = $null
 
-        try {
-          if ($null -ne $pairResult.InterferenceBody) {
-            $bodySummary = Get-SurfaceBodySummary $pairResult.InterferenceBody 1
-          }
-        } catch {
-          $bodySummary = $null
-        }
+    try {
+      if ($null -ne $pairResult.InterferenceBody) {
+        $bodySummary = Get-SurfaceBodySummary $pairResult.InterferenceBody 1
+      }
+    } catch {
+      $bodySummary = $null
+    }
 
-        $interferences += [ordered]@{
-          occurrenceOne = [string]$pairResult.OccurrenceOne.Name
-          occurrenceTwo = [string]$pairResult.OccurrenceTwo.Name
-          volumeCm3 = [double]$pairResult.Volume
-          centroidCm = Get-Point3Summary $pairResult.Centroid
-          interferenceBody = $bodySummary
+    $interferences += [ordered]@{
+      occurrenceOne = [string]$pairResult.OccurrenceOne.Name
+      occurrenceTwo = [string]$pairResult.OccurrenceTwo.Name
+      volumeCm3 = [double]$pairResult.Volume
+      centroidCm = Get-Point3Summary $pairResult.Centroid
+      interferenceBody = $bodySummary
+    }
+  }
+
+  return @($interferences)
+}
+
+function Get-InterferenceAnalysisReport($app, $componentDefinition, $selectedOccurrences) {
+  [object[]]$occurrences = @($selectedOccurrences | Where-Object { $null -ne $_ })
+  $interferences = @()
+  $analysisErrors = @()
+  $method = 'skipped'
+  $selectedNames = @($occurrences | ForEach-Object { [string]$_.Name })
+
+  if ($occurrences.Count -lt 2) {
+    return [ordered]@{
+      method = $method
+      errors = @()
+      interferences = @()
+    }
+  }
+
+  $checkSet = New-OccurrenceObjectCollection $app $occurrences
+
+  try {
+    $method = 'single_set'
+    $results = $componentDefinition.AnalyzeInterference($checkSet)
+    $interferences = Convert-InterferenceResultsToSummaries $results
+
+    return [ordered]@{
+      method = $method
+      errors = @()
+      interferences = @($interferences)
+    }
+  } catch {
+    $method = 'pair_fallback'
+    $analysisErrors += [ordered]@{
+      occurrenceOne = $null
+      occurrenceTwo = $null
+      occurrenceNames = $selectedNames
+      stage = 'all'
+      error = $_.Exception.Message
+    }
+  }
+
+  for ($i = 0; $i -lt $occurrences.Count; $i++) {
+    for ($j = $i + 1; $j -lt $occurrences.Count; $j++) {
+      $occurrenceOne = $occurrences[$i]
+      $occurrenceTwo = $occurrences[$j]
+      $setOne = New-OccurrenceObjectCollection $app @($occurrenceOne)
+      $setTwo = New-OccurrenceObjectCollection $app @($occurrenceTwo)
+
+      try {
+        $pairResults = $componentDefinition.AnalyzeInterference($setOne, $setTwo)
+        $interferences += @(Convert-InterferenceResultsToSummaries $pairResults)
+      } catch {
+        $analysisErrors += [ordered]@{
+          occurrenceOne = [string]$occurrenceOne.Name
+          occurrenceTwo = [string]$occurrenceTwo.Name
+          occurrenceNames = @([string]$occurrenceOne.Name, [string]$occurrenceTwo.Name)
+          stage = 'pair'
+          error = $_.Exception.Message
         }
       }
     }
   }
 
-  return $interferences
+  return [ordered]@{
+    method = $method
+    errors = @($analysisErrors)
+    interferences = @($interferences)
+  }
+}
+
+function Get-InterferenceSummaries($app, $componentDefinition, $selectedOccurrences) {
+  $report = Get-InterferenceAnalysisReport $app $componentDefinition $selectedOccurrences
+  return @($report.interferences)
 }
 
 function Get-CameraState($app, $camera) {
@@ -6272,6 +6683,8 @@ function Get-OccurrenceSummary($occurrence) {
   $rangeBox = $null
   $preciseRangeBox = $null
   $orientedMinimumRangeBox = $null
+  $translationCm = @(0.0, 0.0, 0.0)
+  $transformation = @(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
 
   try {
     if (-not [string]::IsNullOrWhiteSpace($occurrence.Definition.Document.FullFileName)) {
@@ -6299,6 +6712,19 @@ function Get-OccurrenceSummary($occurrence) {
     $orientedMinimumRangeBox = $null
   }
 
+  try {
+    $transform = $occurrence.Transformation
+    $translationCm = @(
+      [double]$transform.Translation.X,
+      [double]$transform.Translation.Y,
+      [double]$transform.Translation.Z
+    )
+    $transformation = Get-MatrixSummary $transform
+  } catch {
+    $translationCm = @(0.0, 0.0, 0.0)
+    $transformation = @(1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
+  }
+
   return [ordered]@{
     name = [string]$occurrence.Name
     fullFileName = $fullFileName
@@ -6307,12 +6733,8 @@ function Get-OccurrenceSummary($occurrence) {
     grounded = [bool]$occurrence.Grounded
     suppressed = [bool]$occurrence.Suppressed
     visible = [bool]$occurrence.Visible
-    translationCm = @(
-      [double]$occurrence.Transformation.Translation.X,
-      [double]$occurrence.Transformation.Translation.Y,
-      [double]$occurrence.Transformation.Translation.Z
-    )
-    transformation = Get-MatrixSummary $occurrence.Transformation
+    translationCm = $translationCm
+    transformation = $transformation
     rangeBox = $rangeBox
     preciseRangeBox = $preciseRangeBox
     orientedMinimumRangeBox = $orientedMinimumRangeBox
@@ -6410,14 +6832,43 @@ export async function getInventorStatus(): Promise<InventorCommandResult<Invento
   return runInventorJson<InventorStatus>(`
 $connection = Connect-Inventor $true $true
 $app = $connection.app
-$activeDocument = if ($app.Documents.Count -gt 0) { Get-DocumentSummary $app.ActiveDocument } else { $null }
+$documentsCount = 0
+$activeDocument = $null
+$version = $null
+$visible = $true
+
+try {
+  $documentsCount = [int]$app.Documents.Count
+} catch {
+  $documentsCount = 0
+}
+
+try {
+  $version = [string]$app.SoftwareVersion.DisplayVersion
+} catch {
+  $version = 'unknown'
+}
+
+try {
+  $visible = [bool]$app.Visible
+} catch {
+  $visible = $true
+}
+
+if ($documentsCount -gt 0) {
+  try {
+    $activeDocument = Get-DocumentSummary $app.ActiveDocument
+  } catch {
+    $activeDocument = $null
+  }
+}
 
 $result = [ordered]@{
-  version = [string]$app.SoftwareVersion.DisplayVersion
-  visible = [bool]$app.Visible
+  version = $version
+  visible = $visible
   startedNewSession = [bool]$connection.startedNewSession
   connectedToActiveSession = [bool]$connection.connectedToActiveSession
-  documentsCount = [int]$app.Documents.Count
+  documentsCount = $documentsCount
   activeDocument = $activeDocument
 }
 
@@ -11907,7 +12358,7 @@ foreach ($occurrence in $doc.ComponentDefinition.Occurrences) {
 
 $result = [ordered]@{
   document = Get-DocumentSummary $doc
-  occurrences = $occurrences
+  occurrences = @($occurrences)
 }
 
 Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
@@ -12437,13 +12888,17 @@ if ($null -ne $payload.occurrenceNames) {
   }
 }
 
-$interferences = Get-InterferenceSummaries $app $componentDefinition $selectedOccurrences
+$interferenceReport = Get-InterferenceAnalysisReport $app $componentDefinition $selectedOccurrences
+$interferences = @($interferenceReport.interferences)
+$interferenceAnalysisErrors = @($interferenceReport.errors)
 
 $result = [ordered]@{
   document = Get-DocumentSummary $doc
   analyzedOccurrenceNames = @($selectedOccurrences | ForEach-Object { [string]$_.Name })
+  interferenceAnalysisMethod = [string]$interferenceReport.method
+  interferenceAnalysisErrors = $interferenceAnalysisErrors
   interferenceCount = [int]$interferences.Count
-  interferences = $interferences
+  interferences = @($interferences)
 }
 
 Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
@@ -12487,7 +12942,7 @@ foreach ($occurrence in $selectedOccurrences) {
 $result = [ordered]@{
   document = Get-DocumentSummary $doc
   analyzedOccurrenceNames = @($selectedOccurrences | ForEach-Object { [string]$_.Name })
-  occurrences = $dofReports
+  occurrences = @($dofReports)
 }
 
 Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
@@ -12544,6 +12999,132 @@ $result = [ordered]@{
     status = $status
     error = $error
   }
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function analyzeInventorCylindricalFit(
+  input: InventorCylindricalFitInput,
+): Promise<InventorCommandResult<InventorCylindricalFitAnalysis>> {
+  const payload = JSON.stringify({
+    pinOccurrenceName: input.pinOccurrenceName,
+    pinFaceIndex: input.pinFaceIndex,
+    pinBodyIndex: input.pinBodyIndex ?? 1,
+    holeOccurrenceName: input.holeOccurrenceName,
+    holeFaceIndex: input.holeFaceIndex,
+    holeBodyIndex: input.holeBodyIndex ?? 1,
+    minimumRadialClearanceCm: input.minimumRadialClearanceCm ?? 0,
+    axisToleranceDeg: input.axisToleranceDeg ?? 1,
+  });
+
+  return runInventorJson<InventorCylindricalFitAnalysis>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-AssemblyDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+
+function Get-CylindricalFaceReference($occurrence, [int]$bodyIndex, [int]$faceIndex) {
+  if ($bodyIndex -lt 1) {
+    throw 'bodyIndex debe ser positivo.'
+  }
+  if ($faceIndex -lt 1) {
+    throw 'faceIndex debe ser positivo.'
+  }
+  if ($occurrence.SurfaceBodies.Count -lt $bodyIndex) {
+    throw "La ocurrencia '$([string]$occurrence.Name)' no tiene el body index $bodyIndex."
+  }
+
+  $body = $occurrence.SurfaceBodies.Item($bodyIndex)
+  if ($body.Faces.Count -lt $faceIndex) {
+    throw "La ocurrencia '$([string]$occurrence.Name)' body $bodyIndex no tiene la face index $faceIndex."
+  }
+
+  $face = $body.Faces.Item($faceIndex)
+  $cylinder = $null
+
+  try {
+    $cylinder = Get-CylinderGeometrySummary $face.Geometry
+  } catch {
+    $cylinder = $null
+  }
+
+  return [ordered]@{
+    occurrenceName = [string]$occurrence.Name
+    bodyIndex = $bodyIndex
+    faceIndex = $faceIndex
+    radiusCm = if ($null -ne $cylinder) { [double]$cylinder.radiusCm } else { $null }
+    basePointCm = if ($null -ne $cylinder) { $cylinder.basePointCm } else { $null }
+    axisVector = if ($null -ne $cylinder) { $cylinder.axisVector } else { $null }
+    surfaceTypeName = Convert-SurfaceTypeName $face.SurfaceType
+  }
+}
+
+$pinOccurrence = Get-OccurrenceRequired $componentDefinition ([string]$payload.pinOccurrenceName)
+$holeOccurrence = Get-OccurrenceRequired $componentDefinition ([string]$payload.holeOccurrenceName)
+$pin = Get-CylindricalFaceReference $pinOccurrence ([int]$payload.pinBodyIndex) ([int]$payload.pinFaceIndex)
+$hole = Get-CylindricalFaceReference $holeOccurrence ([int]$payload.holeBodyIndex) ([int]$payload.holeFaceIndex)
+$requiredMinimumRadialClearanceCm = [double]$payload.minimumRadialClearanceCm
+$axisToleranceDeg = [double]$payload.axisToleranceDeg
+$warnings = @()
+$axisAngleDeg = $null
+$axisOffsetCm = $null
+$nominalRadialClearanceCm = $null
+$minimumRadialClearanceCm = $null
+$nominalDiameterClearanceCm = $null
+$status = 'invalid_geometry'
+
+if (($null -eq $pin.radiusCm) -or ($null -eq $pin.basePointCm) -or ($null -eq $pin.axisVector)) {
+  $warnings += "La cara pin $($pin.occurrenceName):$($pin.faceIndex) no es cilindrica o no expone eje/radio."
+}
+if (($null -eq $hole.radiusCm) -or ($null -eq $hole.basePointCm) -or ($null -eq $hole.axisVector)) {
+  $warnings += "La cara hole $($hole.occurrenceName):$($hole.faceIndex) no es cilindrica o no expone eje/radio."
+}
+
+if ($warnings.Count -eq 0) {
+  $axisAngleDeg = Get-AxisAngleDeg $pin.axisVector $hole.axisVector
+  $axisOffsetCm = Get-AxisOffsetCm $pin.basePointCm $pin.axisVector $hole.basePointCm $hole.axisVector
+  $nominalRadialClearanceCm = [double]$hole.radiusCm - [double]$pin.radiusCm
+  $nominalDiameterClearanceCm = 2.0 * $nominalRadialClearanceCm
+
+  if ($null -ne $axisOffsetCm) {
+    $minimumRadialClearanceCm = $nominalRadialClearanceCm - [double]$axisOffsetCm
+  }
+
+  if (($null -eq $axisAngleDeg) -or ($null -eq $axisOffsetCm) -or ($null -eq $minimumRadialClearanceCm)) {
+    $status = 'invalid_geometry'
+    $warnings += 'No pude calcular angulo/offset entre los ejes cilindricos.'
+  } elseif ([double]$axisAngleDeg -gt $axisToleranceDeg) {
+    $status = 'not_parallel'
+    $warnings += "Los ejes no estan paralelos dentro de la tolerancia: $axisAngleDeg deg."
+  } elseif ([double]$minimumRadialClearanceCm -lt 0.0) {
+    $status = 'interferes'
+    $warnings += "El pin no cabe radialmente en el agujero: clearance minimo $minimumRadialClearanceCm cm."
+  } elseif ([double]$minimumRadialClearanceCm -lt $requiredMinimumRadialClearanceCm) {
+    $status = 'too_tight'
+    $warnings += "La holgura radial minima esta bajo el umbral requerido."
+  } else {
+    $status = 'fits'
+  }
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  pin = $pin
+  hole = $hole
+  axisAngleDeg = $axisAngleDeg
+  axisOffsetCm = $axisOffsetCm
+  nominalRadialClearanceCm = $nominalRadialClearanceCm
+  minimumRadialClearanceCm = $minimumRadialClearanceCm
+  nominalDiameterClearanceCm = $nominalDiameterClearanceCm
+  requiredMinimumRadialClearanceCm = $requiredMinimumRadialClearanceCm
+  axisToleranceDeg = $axisToleranceDeg
+  status = $status
+  warnings = @($warnings)
 }
 
 Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
@@ -12633,7 +13214,9 @@ foreach ($occurrence in $selectedOccurrences) {
   }
 }
 
-$interferences = Get-InterferenceSummaries $app $componentDefinition $selectedOccurrences
+$interferenceReport = Get-InterferenceAnalysisReport $app $componentDefinition $selectedOccurrences
+$interferences = @($interferenceReport.interferences)
+$interferenceAnalysisErrors = @($interferenceReport.errors)
 $interferenceKeys = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 foreach ($interference in $interferences) {
   [void]$interferenceKeys.Add((Get-OccurrencePairKey ([string]$interference.occurrenceOne) ([string]$interference.occurrenceTwo)))
@@ -12700,6 +13283,10 @@ if (($constraints.Count + $joints.Count) -eq 0) {
 if ($interferences.Count -gt 0) {
   $warnings += 'Se detectaron interferencias entre componentes.'
 }
+$pairInterferenceAnalysisErrors = @($interferenceAnalysisErrors | Where-Object { [string]$_.stage -eq 'pair' })
+if ($pairInterferenceAnalysisErrors.Count -gt 0) {
+  $warnings += 'El analisis de interferencias fallo en uno o mas pares; revisa interferenceAnalysisErrors.'
+}
 if ($floatingOccurrences.Count -gt 0) {
   $warnings += 'Hay ocurrencias con grados de libertad remanentes.'
 }
@@ -12720,10 +13307,12 @@ $result = [ordered]@{
   unhealthyJointNames = $unhealthyJointNames
   unconstrainedOccurrences = $unconstrainedOccurrences
   floatingOccurrences = $floatingOccurrences
+  interferenceAnalysisMethod = [string]$interferenceReport.method
+  interferenceAnalysisErrors = $interferenceAnalysisErrors
   interferenceCount = [int]$interferences.Count
-  interferences = $interferences
-  dofReports = $dofReports
-  nearMisses = $nearMisses
+  interferences = @($interferences)
+  dofReports = @($dofReports)
+  nearMisses = @($nearMisses)
   minimumClearanceCm = $minimumClearanceCm
   warnings = $warnings
 }
@@ -12855,8 +13444,14 @@ export async function captureInventorSectionViews(
     sectionType: input.sectionType ?? "half",
     plane: input.plane ?? "xy",
     workPlaneName: input.workPlaneName ?? null,
+    offset: input.offset ?? null,
+    offsetUnits: input.offsetUnits ?? "mm",
+    centerOccurrenceName: input.centerOccurrenceName ?? null,
     secondPlane: input.secondPlane ?? null,
     secondWorkPlaneName: input.secondWorkPlaneName ?? null,
+    secondOffset: input.secondOffset ?? null,
+    secondOffsetUnits: input.secondOffsetUnits ?? "mm",
+    secondCenterOccurrenceName: input.secondCenterOccurrenceName ?? null,
     views: input.views ?? FULL_INVENTOR_CAPTURE_VIEWS,
     width: input.width ?? 1600,
     height: input.height ?? 1200,
@@ -12879,15 +13474,18 @@ if (([int]$doc.DocumentType -ne 12290) -and ([int]$doc.DocumentType -ne 12291)) 
 $componentDefinition = $doc.ComponentDefinition
 $representationsManager = $componentDefinition.RepresentationsManager
 $sectionType = [string]$payload.sectionType
-$sectionWorkPlane = Resolve-WorkPlane $componentDefinition ([string]$payload.plane) ([string]$payload.workPlaneName)
+$sectionWorkPlaneResolution = Resolve-SectionWorkPlane $app $componentDefinition ([string]$payload.plane) ([string]$payload.workPlaneName) $payload.offset ([string]$payload.offsetUnits) ([string]$payload.centerOccurrenceName)
+$sectionWorkPlane = $sectionWorkPlaneResolution.workPlane
 $secondSectionWorkPlane = $null
+$secondSectionWorkPlaneResolution = $null
 
 if (($sectionType -ne 'half') -and [string]::IsNullOrWhiteSpace([string]$payload.secondPlane) -and [string]::IsNullOrWhiteSpace([string]$payload.secondWorkPlaneName)) {
   throw 'Para quarter o three_quarter debes indicar secondPlane o secondWorkPlaneName.'
 }
 
 if (-not [string]::IsNullOrWhiteSpace([string]$payload.secondPlane) -or -not [string]::IsNullOrWhiteSpace([string]$payload.secondWorkPlaneName)) {
-  $secondSectionWorkPlane = Resolve-WorkPlane $componentDefinition ([string]$payload.secondPlane) ([string]$payload.secondWorkPlaneName)
+  $secondSectionWorkPlaneResolution = Resolve-SectionWorkPlane $app $componentDefinition ([string]$payload.secondPlane) ([string]$payload.secondWorkPlaneName) $payload.secondOffset ([string]$payload.secondOffsetUnits) ([string]$payload.secondCenterOccurrenceName)
+  $secondSectionWorkPlane = $secondSectionWorkPlaneResolution.workPlane
 }
 
 $view = $app.ActiveView
@@ -12901,6 +13499,18 @@ $height = [int]$payload.height
 $fit = [bool]$payload.fit
 $perspective = [bool]$payload.perspective
 $capturedViews = @()
+$temporarySectionPlanes = @()
+
+if ([bool]$sectionWorkPlaneResolution.temporary) {
+  $temporarySectionPlanes += $sectionWorkPlane
+}
+if (($null -ne $secondSectionWorkPlaneResolution) -and [bool]$secondSectionWorkPlaneResolution.temporary) {
+  $temporarySectionPlanes += $secondSectionWorkPlane
+}
+
+$sectionPlaneName = [string]$sectionWorkPlane.Name
+$secondSectionPlaneName = if ($null -ne $secondSectionWorkPlane) { [string]$secondSectionWorkPlane.Name } else { $null }
+$temporarySectionPlaneNames = @($temporarySectionPlanes | ForEach-Object { [string]$_.Name })
 
 try {
   $temporaryDesignView = $representationsManager.DesignViewRepresentations.Add(
@@ -12946,6 +13556,12 @@ try {
     } catch {
     }
   }
+  foreach ($temporarySectionPlane in $temporarySectionPlanes) {
+    try {
+      $temporarySectionPlane.Delete()
+    } catch {
+    }
+  }
   Restore-CameraState $camera $originalCamera
   $view.Update()
 }
@@ -12954,13 +13570,16 @@ $result = [ordered]@{
   document = Get-DocumentSummary $doc
   outputDir = $outputDir
   sectionType = $sectionType
-  sectionPlaneName = [string]$sectionWorkPlane.Name
-  secondSectionPlaneName = if ($null -ne $secondSectionWorkPlane) { [string]$secondSectionWorkPlane.Name } else { $null }
+  sectionPlaneName = $sectionPlaneName
+  secondSectionPlaneName = $secondSectionPlaneName
+  sectionOffsetCm = $sectionWorkPlaneResolution.offsetCm
+  secondSectionOffsetCm = if ($null -ne $secondSectionWorkPlaneResolution) { $secondSectionWorkPlaneResolution.offsetCm } else { $null }
+  temporarySectionPlaneNames = $temporarySectionPlaneNames
   width = $width
   height = $height
   fit = $fit
   perspective = $perspective
-  capturedViews = $capturedViews
+  capturedViews = @($capturedViews)
 }
 
 Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))

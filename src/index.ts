@@ -5,10 +5,12 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { getDefaultMultimodalModel, getMultimodalProvider } from "./openai.js";
 import { activateInventorAddIn, addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, completeInventor3dFinditCadFlow, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventor3dIntersectionCurve, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedCutSection, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPlanePlanePoint, createInventorWorkPlaneThreePoints, createInventorWorkPlaneTwoPlanes, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, executeInventorCommand, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, importInventorMeshFile, inspectDesktopWindow, inspectInventor3dSketch, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventor3dFinditUiPage, inspectInventorActiveDocument, invokeDesktopElement, invokeInventor3dFinditUiAction, listDesktopWindows, listInventor3dSketches, listInventorAddIns, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorControlDefinitions, listInventorDocuments, listInventorMeshFeatureSets, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, listInventor3dFinditUiResults, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventor3dFinditUiResult, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, searchInventor3dFinditUi, setDesktopElementValue, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
+import { analyzeInventorCylindricalFit } from "./inventor.js";
 const defaultMultimodalProvider = getMultimodalProvider();
 const defaultMultimodalModel = getDefaultMultimodalModel(defaultMultimodalProvider);
 const vector3Schema = z.tuple([z.number(), z.number(), z.number()]);
 const point2Schema = z.tuple([z.number(), z.number()]);
+const inventorLengthUnitsSchema = z.enum(["mm", "cm", "m", "in", "ft"]);
 const inventorDocumentSummarySchema = z.object({
     documentId: z.string(),
     name: z.string(),
@@ -606,8 +608,16 @@ const inventorInterferenceSchema = z.object({
         edgeCount: z.number(),
         vertexCount: z.number(),
         volumeCm3: z.number().nullable(),
-    })
+        })
         .nullable(),
+});
+const inventorInterferenceAnalysisMethodSchema = z.enum(["single_set", "pair_fallback", "skipped"]);
+const inventorInterferenceAnalysisErrorSchema = z.object({
+    occurrenceOne: z.string().nullable(),
+    occurrenceTwo: z.string().nullable(),
+    occurrenceNames: z.array(z.string()),
+    stage: z.enum(["all", "pair"]),
+    error: z.string(),
 });
 const inventorCaptureViewNameSchema = z.enum([
     "front",
@@ -652,6 +662,30 @@ const inventorMinimumDistanceSchema = z.object({
     distanceCm: z.number().nullable(),
     status: z.enum(["ok", "coincident_or_touching", "error"]),
     error: z.string().nullable(),
+});
+const inventorCylindricalFaceReferenceSchema = z.object({
+    occurrenceName: z.string(),
+    bodyIndex: z.number(),
+    faceIndex: z.number(),
+    radiusCm: z.number().nullable(),
+    basePointCm: vector3Schema.nullable(),
+    axisVector: vector3Schema.nullable(),
+    surfaceTypeName: z.string().nullable(),
+});
+const inventorCylindricalFitStatusSchema = z.enum(["fits", "too_tight", "interferes", "not_parallel", "invalid_geometry"]);
+const inventorCylindricalFitAnalysisSchema = z.object({
+    document: inventorDocumentSummarySchema,
+    pin: inventorCylindricalFaceReferenceSchema,
+    hole: inventorCylindricalFaceReferenceSchema,
+    axisAngleDeg: z.number().nullable(),
+    axisOffsetCm: z.number().nullable(),
+    nominalRadialClearanceCm: z.number().nullable(),
+    minimumRadialClearanceCm: z.number().nullable(),
+    nominalDiameterClearanceCm: z.number().nullable(),
+    requiredMinimumRadialClearanceCm: z.number(),
+    axisToleranceDeg: z.number(),
+    status: inventorCylindricalFitStatusSchema,
+    warnings: z.array(z.string()),
 });
 const inventorMotionSweepStepSchema = z.object({
     stepIndex: z.number(),
@@ -787,6 +821,11 @@ const inventorBodyEdgeSchema = z.object({
     startPointCm: vector3Schema,
     endPointCm: vector3Schema,
 });
+const inventorCylinderGeometrySchema = z.object({
+    basePointCm: vector3Schema,
+    axisVector: vector3Schema,
+    radiusCm: z.number(),
+});
 const inventorSurfaceBodySchema = z.object({
     index: z.number(),
     faceCount: z.number(),
@@ -800,6 +839,7 @@ const inventorOccurrenceFaceSchema = z.object({
     surfaceTypeName: z.string().nullable(),
     area: z.number(),
     normal: vector3Schema.nullable(),
+    cylinder: inventorCylinderGeometrySchema.nullable(),
 });
 const inventorFaceSchema = inventorOccurrenceFaceSchema;
 const inventorWorkPlaneSchema = z.object({
@@ -823,6 +863,9 @@ const inventorPartFeatureListEntrySchema = z.object({
     name: z.string(),
     featureType: z.string(),
     suppressed: z.boolean(),
+    healthStatusCode: z.number().nullable(),
+    healthStatusName: z.string().nullable(),
+    healthError: z.string().nullable(),
     operation: z.string().nullable(),
     bodyCount: z.number().nullable(),
 });
@@ -5429,6 +5472,8 @@ server.registerTool("inventor_analyze_interference", {
     outputSchema: {
         document: inventorDocumentSummarySchema,
         analyzedOccurrenceNames: z.array(z.string()),
+        interferenceAnalysisMethod: inventorInterferenceAnalysisMethodSchema,
+        interferenceAnalysisErrors: z.array(inventorInterferenceAnalysisErrorSchema),
         interferenceCount: z.number(),
         interferences: z.array(inventorInterferenceSchema),
     },
@@ -5439,7 +5484,9 @@ server.registerTool("inventor_analyze_interference", {
             {
                 type: "text",
                 text: result.interferenceCount === 0
-                    ? "No se detectaron interferencias."
+                    ? result.interferenceAnalysisErrors.length === 0
+                        ? "No se detectaron interferencias."
+                        : `No se detectaron interferencias, pero hubo ${result.interferenceAnalysisErrors.length} error(es) de analisis.`
                     : result.interferences
                         .map((entry) => `${entry.occurrenceOne} <-> ${entry.occurrenceTwo}: ${entry.volumeCm3.toFixed(6)} cm3`)
                         .join("\n"),
@@ -5500,6 +5547,43 @@ server.registerTool("inventor_measure_min_distance", {
         structuredContent: result,
     };
 });
+server.registerTool("inventor_analyze_cylindrical_fit", {
+    title: "Inventor Analyze Cylindrical Fit",
+    description: "Comprueba si una cara cilindrica de una ocurrencia encaja en una cara cilindrica de agujero: radios, paralelismo de ejes, offset y holgura.",
+    inputSchema: {
+        pinOccurrenceName: z.string().min(1),
+        pinFaceIndex: z.number().int().positive(),
+        holeOccurrenceName: z.string().min(1),
+        holeFaceIndex: z.number().int().positive(),
+        pinBodyIndex: z.number().int().positive().default(1),
+        holeBodyIndex: z.number().int().positive().default(1),
+        minimumRadialClearanceCm: z.number().min(0).default(0),
+        axisToleranceDeg: z.number().positive().default(1),
+    },
+    outputSchema: inventorCylindricalFitAnalysisSchema,
+}, async ({ pinOccurrenceName, pinFaceIndex, holeOccurrenceName, holeFaceIndex, pinBodyIndex = 1, holeBodyIndex = 1, minimumRadialClearanceCm = 0, axisToleranceDeg = 1, }) => {
+    const { result } = await analyzeInventorCylindricalFit({
+        pinOccurrenceName,
+        pinFaceIndex,
+        pinBodyIndex,
+        holeOccurrenceName,
+        holeFaceIndex,
+        holeBodyIndex,
+        minimumRadialClearanceCm,
+        axisToleranceDeg,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.status === "fits"
+                    ? `Encaje valido: holgura radial minima ${result.minimumRadialClearanceCm ?? 0} cm.`
+                    : [`Estado: ${result.status}.`, ...result.warnings].join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
 server.registerTool("inventor_validate_assembly", {
     title: "Inventor Validate Assembly",
     description: "Ejecuta una validacion compuesta del ensamblaje activo: relaciones, DOF remanentes, interferencias y clearances cortos.",
@@ -5517,6 +5601,8 @@ server.registerTool("inventor_validate_assembly", {
         unhealthyJointNames: z.array(z.string()),
         unconstrainedOccurrences: z.array(z.string()),
         floatingOccurrences: z.array(z.string()),
+        interferenceAnalysisMethod: inventorInterferenceAnalysisMethodSchema,
+        interferenceAnalysisErrors: z.array(inventorInterferenceAnalysisErrorSchema),
         interferenceCount: z.number(),
         interferences: z.array(inventorInterferenceSchema),
         dofReports: z.array(inventorOccurrenceDofSchema),
@@ -5623,8 +5709,14 @@ server.registerTool("inventor_capture_section_views", {
         sectionType: inventorSectionViewTypeSchema.default("half"),
         plane: z.enum(["xy", "xz", "yz"]).default("xy"),
         workPlaneName: z.string().optional(),
+        offset: z.number().optional(),
+        offsetUnits: inventorLengthUnitsSchema.default("mm"),
+        centerOccurrenceName: z.string().optional(),
         secondPlane: z.enum(["xy", "xz", "yz"]).optional(),
         secondWorkPlaneName: z.string().optional(),
+        secondOffset: z.number().optional(),
+        secondOffsetUnits: inventorLengthUnitsSchema.default("mm"),
+        secondCenterOccurrenceName: z.string().optional(),
         views: z
             .array(inventorCaptureViewNameSchema)
             .min(1)
@@ -5640,20 +5732,29 @@ server.registerTool("inventor_capture_section_views", {
         sectionType: inventorSectionViewTypeSchema,
         sectionPlaneName: z.string(),
         secondSectionPlaneName: z.string().nullable(),
+        sectionOffsetCm: z.number().nullable(),
+        secondSectionOffsetCm: z.number().nullable(),
+        temporarySectionPlaneNames: z.array(z.string()),
         width: z.number(),
         height: z.number(),
         fit: z.boolean(),
         perspective: z.boolean(),
         capturedViews: z.array(inventorCapturedViewSchema),
     },
-}, async ({ outputDir, sectionType = "half", plane = "xy", workPlaneName, secondPlane, secondWorkPlaneName, views = ["front", "right", "top", "iso_top_right"], width = 1600, height = 1200, fit = true, perspective = false, }) => {
+}, async ({ outputDir, sectionType = "half", plane = "xy", workPlaneName, offset, offsetUnits = "mm", centerOccurrenceName, secondPlane, secondWorkPlaneName, secondOffset, secondOffsetUnits = "mm", secondCenterOccurrenceName, views = ["front", "right", "top", "iso_top_right"], width = 1600, height = 1200, fit = true, perspective = false, }) => {
     const { result } = await captureInventorSectionViews({
         outputDir,
         sectionType,
         plane,
         workPlaneName,
+        offset,
+        offsetUnits,
+        centerOccurrenceName,
         secondPlane,
         secondWorkPlaneName,
+        secondOffset,
+        secondOffsetUnits,
+        secondCenterOccurrenceName,
         views,
         width,
         height,
@@ -7048,15 +7149,16 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                             "Si quieres una auditoria visual mas abierta sobre inconsistencias o mejoras posibles, usa inventor_multimodal_review_part_3d; por defecto usa Ollama local y tambien admite OpenAI si configuras MULTIMODAL_PROVIDER=openai.",
                             "Si la pieza debe parecer un objeto concreto, un estilo reconocible o una referencia de internet, pasa referenceImageUrls o referenceImagePaths a inventor_multimodal_review_part_3d o inventor_design_with_review para comparar el modelo contra referencias reales.",
                             "Cuando uses investigacion externa para modelar, resume al usuario las fuentes usadas y distingue entre dimensiones confirmadas y estimadas.",
-                            "Antes de dar por valido un ensamblaje, revisa inventor_list_assembly_relationships e inventor_analyze_interference.",
+                            "Antes de dar por valido un ensamblaje, confirma el documento activo con inventor_status o inventor_get_active_document si hay varios IPT/IAM abiertos, y revisa inventor_list_assembly_relationships e inventor_analyze_interference.",
                             "Para detectar piezas flotando o subdefinidas, usa inventor_get_occurrence_dof o inventor_validate_assembly.",
                             "Si el ensamblaje necesita movimiento nativo y no solo constraints, crea joints con inventor_add_joint y edita su comportamiento con inventor_edit_joint; hoy admite rigid, revolute, slider, cylindrical, planar y ball.",
                             "Si el mecanismo tiene topes o carrera valida conocida, configura esos limites con inventor_configure_constraint_limits antes de drivear el recorrido.",
                             "Si el ensamblaje tiene movimiento o topologia mecanica, usa inventor_drive_relationship sobre constraints o joints clave para revisar recorrido antes de concluir.",
                             "Si necesitas evidencia de colisiones y clearances a lo largo del recorrido, usa inventor_sweep_relationship_motion en vez de una sola posicion.",
                             "Si necesitas revisar un ajuste puntual entre dos componentes, usa inventor_measure_min_distance.",
+                            "Si necesitas confirmar que un pin, gancho cilindrico o eje atraviesa un agujero, lista caras con inventor_list_occurrence_faces y valida radios/ejes/holgura con inventor_analyze_cylindrical_fit; no concluyas encaje solo por cero interferencia.",
                             "Si necesitas inspeccion visual real del volumen o del armado, genera vistas con inventor_capture_views antes de concluir.",
-                            "Si necesitas revisar huecos internos, pasadores incompletos o geometria cortada dentro de una pieza, usa inventor_capture_section_views.",
+                            "Si necesitas revisar huecos internos, pasadores incompletos o geometria cortada dentro de una pieza, usa inventor_capture_section_views; para detalles desplazados usa offset o centerOccurrenceName en vez de un corte global que no pase por la zona.",
                             "Si sospechas que hay piezas internas u ocultas, usa inventor_find_visible_occurrences para revisar que aparezcan desde varias orientaciones.",
                             "Si creaste work planes, work axes o work points auxiliares y ya no se reutilizaran, borralos con las tools delete correspondientes para no saturar el .ipt.",
                             "Al terminar bloques de validacion o exploracion sobre .ipt temporales creados por el MCP, usa inventor_close_mcp_temp_documents.",
@@ -7174,6 +7276,7 @@ server.registerResource("inventor-playbook", "mcp-codex://inventor/playbook", {
                         "inventor_analyze_interference",
                         "inventor_get_occurrence_dof",
                         "inventor_measure_min_distance",
+                        "inventor_analyze_cylindrical_fit",
                         "inventor_validate_assembly",
                         "inventor_sweep_relationship_motion",
                         "inventor_capture_views",
@@ -7595,9 +7698,10 @@ Estas reglas se aplican a TODAS las operaciones de Inventor en esta sesion.
 - No uses solo inventor_validate_part_3d o capturas sueltas como gate final si el cambio era visual.
 
 ## 7. Ensamblajes
-- Antes de dar por valido: inventor_list_assembly_relationships + inventor_analyze_interference.
+- Antes de dar por valido: confirma documento activo si hay varios abiertos, luego inventor_list_assembly_relationships + inventor_analyze_interference.
 - Para piezas flotantes: inventor_get_occurrence_dof o inventor_validate_assembly.
 - Para movimiento: inventor_drive_relationship sobre constraints o joints clave.
+- Para encaje pin/agujero: inventor_list_occurrence_faces + inventor_analyze_cylindrical_fit; cero interferencia no prueba encaje.
 
 ## 8. Limpieza
 - Al terminar, borra work planes/axes/points auxiliares que no se reutilicen.
