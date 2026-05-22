@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { getDefaultMultimodalModel, getMultimodalProvider } from "./openai.js";
-import { activateInventorAddIn, addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, completeInventor3dFinditCadFlow, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventor3dIntersectionCurve, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedCutSection, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPlanePlanePoint, createInventorWorkPlaneThreePoints, createInventorWorkPlaneTwoPlanes, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, executeInventorCommand, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, importInventorMeshFile, inspectDesktopWindow, inspectInventor3dSketch, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventor3dFinditUiPage, inspectInventorActiveDocument, invokeDesktopElement, invokeInventor3dFinditUiAction, listDesktopWindows, listInventor3dSketches, listInventorAddIns, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorControlDefinitions, listInventorDocuments, listInventorMeshFeatureSets, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, listInventor3dFinditUiResults, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventor3dFinditUiResult, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, searchInventor3dFinditUi, setDesktopElementValue, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
+import { activateInventorAddIn, addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorHoleTable, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, attachInventorPointCloud, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, completeInventor3dFinditCadFlow, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventor3dIntersectionCurve, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedCutSection, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSlot, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPlanePlanePoint, createInventorWorkPlaneThreePoints, createInventorWorkPlaneTwoPlanes, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, executeInventorCommand, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, importInventorMeshFile, inspectDesktopWindow, inspectInventor3dSketch, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventor3dFinditUiPage, inspectInventorActiveDocument, invokeDesktopElement, invokeInventor3dFinditUiAction, listDesktopWindows, listInventor3dSketches, listInventorAddIns, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorControlDefinitions, listInventorDocuments, listInventorMeshFeatureSets, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPointClouds, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, listInventor3dFinditUiResults, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventor3dFinditUiResult, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, searchInventor3dFinditUi, setDesktopElementValue, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
 import { analyzeInventorCylindricalFit } from "./inventor.js";
 const defaultMultimodalProvider = getMultimodalProvider();
 const defaultMultimodalModel = getDefaultMultimodalModel(defaultMultimodalProvider);
@@ -868,6 +868,48 @@ const inventorPartFeatureListEntrySchema = z.object({
     healthError: z.string().nullable(),
     operation: z.string().nullable(),
     bodyCount: z.number().nullable(),
+});
+const inventorSlotFeatureSummarySchema = z.object({
+    name: z.string(),
+    sketchName: z.string().nullable(),
+    centerPointCount: z.number(),
+    widthExpression: z.string().nullable(),
+    lengthExpression: z.string().nullable(),
+    extentType: z.string().nullable(),
+    direction: z.string().nullable(),
+    seatType: z.string().nullable(),
+    centerMarksType: z.string().nullable(),
+    bodyCount: z.number().nullable(),
+});
+const inventorHoleTableSchema = z.object({
+    title: z.string().nullable(),
+    parentViewName: z.string().nullable(),
+    styleName: z.string().nullable(),
+    rowCount: z.number(),
+    columnCount: z.number(),
+    positionCm: point2Schema,
+    showTitle: z.boolean(),
+    includeDrilledHoleFeatures: z.boolean(),
+    includeCounterBoreHoleFeatures: z.boolean(),
+    includeCounterSinkHoleFeatures: z.boolean(),
+    includeThreadedHoleFeatures: z.boolean(),
+    includeCircularCuts: z.boolean(),
+    includeCentermarks: z.boolean(),
+    includeRecoveredPunchCenters: z.boolean(),
+});
+const inventorPointCloudSchema = z.object({
+    name: z.string().nullable(),
+    sourceFullFileName: z.string().nullable(),
+    visible: z.boolean(),
+    scale: z.number(),
+    density: z.number(),
+    maximumPointCount: z.number(),
+    displayedPointCount: z.number(),
+    totalPointCount: z.number(),
+    regionCount: z.number(),
+    scanCount: z.number(),
+    cropCount: z.number(),
+    transform: z.array(z.number()).length(16),
 });
 const inventorEnsureActionSchema = z.enum(["opened_existing", "reused_active", "created_new"]);
 const inventorSketchEntitySchema = z.discriminatedUnion("type", [
@@ -2404,6 +2446,65 @@ server.registerTool("inventor_list_mesh_feature_sets", {
                     : result.meshFeatureSets
                         .map((meshSet) => `${meshSet.index}. ${meshSet.name ?? "(sin nombre)"} - entidades: ${meshSet.entityCount}`)
                         .join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_list_point_clouds", {
+    title: "Inventor List Point Clouds",
+    description: "Lista los point clouds adjuntos al documento de pieza o ensamblaje activo, incluyendo densidad, escala y conteos visibles.",
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        pointClouds: z.array(inventorPointCloudSchema),
+    },
+}, async () => {
+    const { result } = await listInventorPointClouds();
+    return {
+        content: [
+            {
+                type: "text",
+                text: result.pointClouds.length === 0
+                    ? `El documento ${result.document.name} no tiene point clouds adjuntos.`
+                    : result.pointClouds
+                        .map((pointCloud) => `${pointCloud.name ?? "(sin nombre)"} - visibles ${pointCloud.displayedPointCount}/${pointCloud.totalPointCount}`)
+                        .join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_attach_point_cloud", {
+    title: "Inventor Attach Point Cloud",
+    description: "Adjunta un point cloud RCP o RCS al documento de pieza o ensamblaje activo y permite ajustar escala, traslacion, visibilidad y densidad inicial.",
+    inputSchema: {
+        pointCloudPath: z.string().min(1),
+        scale: z.number().positive().optional(),
+        translation: vector3Schema.optional(),
+        units: inventorLengthUnitsSchema.default("mm"),
+        visible: z.boolean().optional(),
+        density: z.number().int().positive().optional(),
+        maximumPointCount: z.number().int().positive().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        pointCloud: inventorPointCloudSchema,
+    },
+}, async ({ pointCloudPath, scale, translation, units = "mm", visible, density, maximumPointCount, }) => {
+    const { result } = await attachInventorPointCloud({
+        pointCloudPath,
+        scale,
+        translation,
+        units,
+        visible,
+        density,
+        maximumPointCount,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Point cloud adjuntado: ${result.pointCloud.name ?? result.pointCloud.sourceFullFileName ?? pointCloudPath}`,
             },
         ],
         structuredContent: result,
@@ -4503,30 +4604,32 @@ server.registerTool("inventor_add_sketch_angular_dimension", {
 });
 server.registerTool("inventor_edit_sketch_dimension", {
     title: "Inventor Edit Sketch Dimension",
-    description: "Edita la expresion o el estado driven de una cota existente del sketch activo para iterar de forma parametrica.",
+    description: "Edita la expresion, el estado driven o la direccion visual de una cota existente del sketch activo para iterar de forma parametrica.",
     inputSchema: {
         sketchName: z.string().min(1),
         dimensionIndex: z.number().int().positive(),
         expression: z.string().min(1).describe("Ejemplo: 65 mm").optional(),
         driven: z.boolean().optional(),
+        flipDirection: z.boolean().optional(),
     },
     outputSchema: {
         document: inventorDocumentSummarySchema,
         sketch: inventorSketchSummarySchema,
         dimension: inventorSketchDimensionSchema,
     },
-}, async ({ sketchName, dimensionIndex, expression, driven }) => {
+}, async ({ sketchName, dimensionIndex, expression, driven, flipDirection }) => {
     const { result } = await editInventorSketchDimension({
         sketchName,
         dimensionIndex,
         expression,
         driven,
+        flipDirection,
     });
     return {
         content: [
             {
                 type: "text",
-                text: `${result.sketch.name}: cota ${result.dimension.index} actualizada a ${result.dimension.expression}.`,
+                text: `${result.sketch.name}: cota ${result.dimension.index} actualizada${flipDirection ? " y con direccion invertida" : ""}.`,
             },
         ],
         structuredContent: result,
@@ -5212,6 +5315,74 @@ server.registerTool("inventor_create_rib", {
             {
                 type: "text",
                 text: `Rib creado: ${result.feature.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_create_slot", {
+    title: "Inventor Create Slot",
+    description: "Crea slots nativos de Inventor 2027 a partir de puntos de un sketch existente, con soporte para seat, center marks y extents de mecanizado.",
+    inputSchema: {
+        sketchName: z.string().min(1),
+        centerPointIndices: z.array(z.number().int().positive()).min(1),
+        widthExpression: z.string().min(1).describe("Ejemplo: 10 mm"),
+        lengthExpression: z.string().min(1).describe("Ejemplo: 40 mm"),
+        directionType: z.enum(["horizontal", "vertical", "custom"]).default("horizontal"),
+        directionEntity: inventorSketchEntityReferenceSchema.optional(),
+        rotationExpression: z.string().optional().describe("Ejemplo: 15 deg"),
+        flipRotation: z.boolean().default(false),
+        filletType: z.enum(["fillets", "sharp_corners"]).default("fillets"),
+        seatType: z.enum(["none", "counterbore", "countersink", "spotface"]).default("none"),
+        centerMarksType: z.enum(["none", "center_mark", "arc_centers", "length"]).default("center_mark"),
+        extentType: z.enum(["through_all", "distance"]).default("through_all"),
+        direction: z.enum(["positive", "negative"]).default("positive"),
+        distanceExpression: z.string().optional().describe("Obligatoria cuando extentType es distance."),
+        endMillType: z.enum(["flat", "angled"]).default("flat"),
+        bottomTipAngleExpression: z.string().optional().describe("Solo aplica cuando endMillType es angled."),
+        counterboreWidthExpression: z.string().optional(),
+        counterboreDepthExpression: z.string().optional(),
+        countersinkWidthExpression: z.string().optional(),
+        countersinkAngleExpression: z.string().optional(),
+        spotfaceWidthExpression: z.string().optional(),
+        spotfaceDepthExpression: z.string().optional(),
+        featureName: z.string().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        feature: inventorSlotFeatureSummarySchema,
+    },
+}, async ({ sketchName, centerPointIndices, widthExpression, lengthExpression, directionType = "horizontal", directionEntity, rotationExpression, flipRotation = false, filletType = "fillets", seatType = "none", centerMarksType = "center_mark", extentType = "through_all", direction = "positive", distanceExpression, endMillType = "flat", bottomTipAngleExpression, counterboreWidthExpression, counterboreDepthExpression, countersinkWidthExpression, countersinkAngleExpression, spotfaceWidthExpression, spotfaceDepthExpression, featureName, }) => {
+    const { result } = await createInventorSlot({
+        sketchName,
+        centerPointIndices,
+        widthExpression,
+        lengthExpression,
+        directionType,
+        directionEntity,
+        rotationExpression,
+        flipRotation,
+        filletType,
+        seatType,
+        centerMarksType,
+        extentType,
+        direction,
+        distanceExpression,
+        endMillType,
+        bottomTipAngleExpression,
+        counterboreWidthExpression,
+        counterboreDepthExpression,
+        countersinkWidthExpression,
+        countersinkAngleExpression,
+        spotfaceWidthExpression,
+        spotfaceDepthExpression,
+        featureName,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Slot creado: ${result.feature.name}`,
             },
         ],
         structuredContent: result,
@@ -7057,6 +7228,54 @@ server.registerTool("inventor_create_projected_view", {
             {
                 type: "text",
                 text: `Projected view creada: ${result.view.name}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_add_hole_table", {
+    title: "Inventor Add Hole Table",
+    description: "Crea una hole table sobre una drawing view del plano activo. En Inventor 2027 esto permite aprovechar estilos que incluyen slots en la tabla.",
+    inputSchema: {
+        viewName: z.string().min(1),
+        placementPoint: point2Schema,
+        positionUnits: inventorLengthUnitsSchema.default("mm"),
+        styleName: z.string().optional(),
+        title: z.string().optional(),
+        showTitle: z.boolean().optional(),
+        includeDrilledHoleFeatures: z.boolean().optional(),
+        includeCounterBoreHoleFeatures: z.boolean().optional(),
+        includeCounterSinkHoleFeatures: z.boolean().optional(),
+        includeThreadedHoleFeatures: z.boolean().optional(),
+        includeCircularCuts: z.boolean().optional(),
+        includeCentermarks: z.boolean().optional(),
+        includeRecoveredPunchCenters: z.boolean().optional(),
+    },
+    outputSchema: {
+        document: inventorDocumentSummarySchema,
+        holeTable: inventorHoleTableSchema,
+    },
+}, async ({ viewName, placementPoint, positionUnits = "mm", styleName, title, showTitle, includeDrilledHoleFeatures, includeCounterBoreHoleFeatures, includeCounterSinkHoleFeatures, includeThreadedHoleFeatures, includeCircularCuts, includeCentermarks, includeRecoveredPunchCenters, }) => {
+    const { result } = await addInventorHoleTable({
+        viewName,
+        placementPoint,
+        positionUnits,
+        styleName,
+        title,
+        showTitle,
+        includeDrilledHoleFeatures,
+        includeCounterBoreHoleFeatures,
+        includeCounterSinkHoleFeatures,
+        includeThreadedHoleFeatures,
+        includeCircularCuts,
+        includeCentermarks,
+        includeRecoveredPunchCenters,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Hole table creada en ${result.holeTable.parentViewName ?? viewName} con ${result.holeTable.rowCount} filas.`,
             },
         ],
         structuredContent: result,

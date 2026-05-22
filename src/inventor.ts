@@ -29,6 +29,10 @@ export type InventorLengthUnits = "mm" | "cm" | "m" | "in" | "ft";
 export type InventorSketchPlane = "xy" | "xz" | "yz";
 export type InventorFeatureOperation = "join" | "cut" | "intersect" | "new_body" | "surface";
 export type InventorExtentDirection = "positive" | "negative" | "symmetric";
+export type InventorSlotDirectionType = "horizontal" | "vertical" | "custom";
+export type InventorSlotFilletType = "fillets" | "sharp_corners";
+export type InventorSlotSeatType = "none" | "counterbore" | "countersink" | "spotface";
+export type InventorSlotCenterMarksType = "none" | "center_mark" | "arc_centers" | "length";
 export type InventorRevolveAxis = "x" | "y" | "z" | string;
 export type InventorExportFormat = "step" | "stl" | "pdf";
 export type InventorMeshImportFormat = "stl" | "obj";
@@ -106,6 +110,51 @@ export type InventorPropertySetSummary = {
 export type InventorCustomPropertyUpdate = {
   name: string;
   value: InventorPropertyValue;
+};
+
+export type InventorPointCloudSummary = {
+  name: string;
+  sourceFullFileName: string | null;
+  visible: boolean;
+  scale: number;
+  density: number;
+  maximumPointCount: number;
+  displayedPointCount: number;
+  totalPointCount: number;
+  regionCount: number;
+  scanCount: number;
+  cropCount: number;
+  transform: number[];
+};
+
+export type InventorHoleTableSummary = {
+  title: string | null;
+  parentViewName: string | null;
+  styleName: string | null;
+  rowCount: number;
+  columnCount: number;
+  positionCm: [number, number];
+  showTitle: boolean;
+  includeDrilledHoleFeatures: boolean;
+  includeCounterBoreHoleFeatures: boolean;
+  includeCounterSinkHoleFeatures: boolean;
+  includeThreadedHoleFeatures: boolean;
+  includeCircularCuts: boolean;
+  includeCentermarks: boolean;
+  includeRecoveredPunchCenters: boolean;
+};
+
+export type InventorSlotFeatureSummary = {
+  name: string;
+  sketchName: string | null;
+  centerPointCount: number;
+  widthExpression: string | null;
+  lengthExpression: string | null;
+  extentType: string | null;
+  direction: string | null;
+  seatType: string | null;
+  centerMarksType: string | null;
+  bodyCount: number | null;
 };
 
 export type InventorSketchEntity =
@@ -1218,6 +1267,59 @@ export type InventorSketchDimensionEditInput = {
   dimensionIndex: number;
   expression?: string;
   driven?: boolean;
+  flipDirection?: boolean;
+};
+
+export type InventorSlotCreateInput = {
+  sketchName: string;
+  centerPointIndices: number[];
+  widthExpression: string;
+  lengthExpression: string;
+  directionType?: InventorSlotDirectionType;
+  directionEntity?: InventorSketchEntityReference;
+  rotationExpression?: string;
+  flipRotation?: boolean;
+  filletType?: InventorSlotFilletType;
+  seatType?: InventorSlotSeatType;
+  centerMarksType?: InventorSlotCenterMarksType;
+  extentType?: "through_all" | "distance";
+  direction?: "positive" | "negative";
+  distanceExpression?: string;
+  endMillType?: "flat" | "angled";
+  bottomTipAngleExpression?: string;
+  counterboreWidthExpression?: string;
+  counterboreDepthExpression?: string;
+  countersinkWidthExpression?: string;
+  countersinkAngleExpression?: string;
+  spotfaceWidthExpression?: string;
+  spotfaceDepthExpression?: string;
+  featureName?: string;
+};
+
+export type InventorHoleTableInput = {
+  viewName: string;
+  placementPoint: [number, number];
+  positionUnits?: InventorLengthUnits;
+  styleName?: string;
+  title?: string;
+  showTitle?: boolean;
+  includeDrilledHoleFeatures?: boolean;
+  includeCounterBoreHoleFeatures?: boolean;
+  includeCounterSinkHoleFeatures?: boolean;
+  includeThreadedHoleFeatures?: boolean;
+  includeCircularCuts?: boolean;
+  includeCentermarks?: boolean;
+  includeRecoveredPunchCenters?: boolean;
+};
+
+export type InventorAttachPointCloudInput = {
+  pointCloudPath: string;
+  scale?: number;
+  translation?: [number, number, number];
+  units?: InventorLengthUnits;
+  visible?: boolean;
+  density?: number;
+  maximumPointCount?: number;
 };
 
 export type InventorSketchConstraintDeleteInput = {
@@ -3070,6 +3172,16 @@ function Get-DrawingDocumentRequired($app) {
   return $doc
 }
 
+function Get-ModelDocumentRequired($app) {
+  $doc = Get-ActiveDocumentRequired $app
+
+  if (([int]$doc.DocumentType -ne 12290) -and ([int]$doc.DocumentType -ne 12291)) {
+    throw 'El documento activo debe ser una pieza (.ipt) o ensamblaje (.iam).'
+  }
+
+  return $doc
+}
+
 function Get-LengthFactorToCm([string]$units) {
   $normalizedUnits = if ([string]::IsNullOrWhiteSpace($units)) { 'mm' } else { $units.ToLowerInvariant() }
 
@@ -3420,6 +3532,39 @@ function Resolve-ExtentDirection([string]$direction) {
     'negative' { return [Inventor.PartFeatureExtentDirectionEnum]::kNegativeExtentDirection }
     'symmetric' { return [Inventor.PartFeatureExtentDirectionEnum]::kSymmetricExtentDirection }
     default { throw "Direccion de extrusion no soportada: $direction" }
+  }
+}
+
+function Resolve-DirectionType([string]$directionType) {
+  $normalizedDirectionType = if ([string]::IsNullOrWhiteSpace($directionType)) { 'horizontal' } else { $directionType.ToLowerInvariant() }
+
+  switch ($normalizedDirectionType) {
+    'horizontal' { return [Inventor.DirectionTypeEnum]::kHorizontalDirection }
+    'vertical' { return [Inventor.DirectionTypeEnum]::kVerticalDirection }
+    'custom' { return [Inventor.DirectionTypeEnum]::kCustomDirection }
+    default { throw "Direction type no soportado para slot: $directionType" }
+  }
+}
+
+function Resolve-SlotFilletType([string]$filletType) {
+  $normalizedFilletType = if ([string]::IsNullOrWhiteSpace($filletType)) { 'fillets' } else { $filletType.ToLowerInvariant() }
+
+  switch ($normalizedFilletType) {
+    'fillets' { return [Inventor.SlotFilletTypeEnum]::kFilletsSlotFilletType }
+    'sharp_corners' { return [Inventor.SlotFilletTypeEnum]::kSharpCornersSlotFilletType }
+    default { throw "Fillet type no soportado para slot: $filletType" }
+  }
+}
+
+function Resolve-SeatType([string]$seatType) {
+  $normalizedSeatType = if ([string]::IsNullOrWhiteSpace($seatType)) { 'none' } else { $seatType.ToLowerInvariant() }
+
+  switch ($normalizedSeatType) {
+    'none' { return [Inventor.SeatTypeEnum]::kNoneSeat }
+    'counterbore' { return [Inventor.SeatTypeEnum]::kCounterboreSeat }
+    'countersink' { return [Inventor.SeatTypeEnum]::kCountersinkSeat }
+    'spotface' { return [Inventor.SeatTypeEnum]::kSpotfaceSeat }
+    default { throw "Seat type no soportado para slot: $seatType" }
   }
 }
 
@@ -3976,6 +4121,7 @@ function Resolve-PartFeatureRecordByName($componentDefinition, [string]$featureN
     @{ type = 'sweep'; collection = $componentDefinition.Features.SweepFeatures },
     @{ type = 'loft'; collection = $componentDefinition.Features.LoftFeatures },
     @{ type = 'rib'; collection = $componentDefinition.Features.RibFeatures },
+    @{ type = 'slot'; collection = $componentDefinition.Features.SlotFeatures },
     @{ type = 'hole'; collection = $componentDefinition.Features.HoleFeatures },
     @{ type = 'draft'; collection = $componentDefinition.Features.FaceDraftFeatures },
     @{ type = 'shell'; collection = $componentDefinition.Features.ShellFeatures },
@@ -6026,6 +6172,156 @@ function Get-MatrixSummary($matrix) {
   }
 
   return $items
+}
+
+function Convert-SlotCenterMarksTypeLabel($centerMarksType) {
+  if ($null -eq $centerMarksType) {
+    return $null
+  }
+
+  switch ([int]$centerMarksType) {
+    ([int][Inventor.SlotCenterMarksTypeEnum]::kNoMarkType) { return 'none' }
+    ([int][Inventor.SlotCenterMarksTypeEnum]::kCenterMarkType) { return 'center_mark' }
+    ([int][Inventor.SlotCenterMarksTypeEnum]::kArcCentersMarkType) { return 'arc_centers' }
+    ([int][Inventor.SlotCenterMarksTypeEnum]::kLengthMarkType) { return 'length' }
+    default { return [string]$centerMarksType }
+  }
+}
+
+function Resolve-SlotCenterMarksType([string]$centerMarksType) {
+  $normalizedCenterMarksType = if ([string]::IsNullOrWhiteSpace($centerMarksType)) { 'center_mark' } else { $centerMarksType.ToLowerInvariant() }
+
+  switch ($normalizedCenterMarksType) {
+    'none' { return [Inventor.SlotCenterMarksTypeEnum]::kNoMarkType }
+    'center_mark' { return [Inventor.SlotCenterMarksTypeEnum]::kCenterMarkType }
+    'arc_centers' { return [Inventor.SlotCenterMarksTypeEnum]::kArcCentersMarkType }
+    'length' { return [Inventor.SlotCenterMarksTypeEnum]::kLengthMarkType }
+    default { throw "Center marks type no soportado para slot: $centerMarksType" }
+  }
+}
+
+function Convert-SeatTypeLabel($seatType) {
+  if ($null -eq $seatType) {
+    return $null
+  }
+
+  switch ([int]$seatType) {
+    ([int][Inventor.SeatTypeEnum]::kNoneSeat) { return 'none' }
+    ([int][Inventor.SeatTypeEnum]::kCounterboreSeat) { return 'counterbore' }
+    ([int][Inventor.SeatTypeEnum]::kCountersinkSeat) { return 'countersink' }
+    ([int][Inventor.SeatTypeEnum]::kSpotfaceSeat) { return 'spotface' }
+    default { return [string]$seatType }
+  }
+}
+
+function Convert-PartFeatureExtentTypeLabel($extentType) {
+  if ($null -eq $extentType) {
+    return $null
+  }
+
+  switch ([int]$extentType) {
+    ([int][Inventor.PartFeatureExtentEnum]::kThroughAllExtent) { return 'through_all' }
+    ([int][Inventor.PartFeatureExtentEnum]::kDistanceExtent) { return 'distance' }
+    default { return [string]$extentType }
+  }
+}
+
+function Get-PointCloudSummary($pointCloud) {
+  if ($null -eq $pointCloud) {
+    return $null
+  }
+
+  return [ordered]@{
+    name = Get-NullableString (Try-GetValue { $pointCloud.Name })
+    sourceFullFileName = Get-NullableString (Try-GetValue { $pointCloud.SourceFullFileName })
+    visible = [bool](Try-GetValue { $pointCloud.Visible })
+    scale = [double](Try-GetValue { $pointCloud.Scale })
+    density = [int](Try-GetValue { $pointCloud.Density })
+    maximumPointCount = [int](Try-GetValue { $pointCloud.MaximumPointCount })
+    displayedPointCount = [int](Try-GetValue { $pointCloud.DisplayedPointCount })
+    totalPointCount = [int](Try-GetValue { $pointCloud.TotalPointCount })
+    regionCount = [int](Try-GetValue { $pointCloud.Regions.Count })
+    scanCount = [int](Try-GetValue { $pointCloud.Scans.Count })
+    cropCount = [int](Try-GetValue { $pointCloud.Crops.Count })
+    transform = Get-MatrixSummary (Try-GetValue { $pointCloud.Transform })
+  }
+}
+
+function Resolve-HoleTableStyle($stylesManager, [string]$styleName) {
+  if ([string]::IsNullOrWhiteSpace($styleName)) {
+    return $null
+  }
+
+  try {
+    return $stylesManager.HoleTableStyles.Item([string]$styleName)
+  } catch {
+    throw "No existe el estilo de hole table '$styleName'."
+  }
+}
+
+function Get-HoleTableSummary($holeTable) {
+  if ($null -eq $holeTable) {
+    return $null
+  }
+
+  $position = Try-GetValue { $holeTable.Position }
+
+  return [ordered]@{
+    title = Get-NullableString (Try-GetValue { $holeTable.Title })
+    parentViewName = Get-NullableString (Try-GetValue { $holeTable.ParentView.Name })
+    styleName = Get-NullableString (Try-GetValue { $holeTable.Style.Name })
+    rowCount = [int](Try-GetValue { $holeTable.HoleTableRows.Count })
+    columnCount = [int](Try-GetValue { $holeTable.HoleTableColumns.Count })
+    positionCm = @(
+      [double](Try-GetValue { $position.X }),
+      [double](Try-GetValue { $position.Y })
+    )
+    showTitle = [bool](Try-GetValue { $holeTable.ShowTitle })
+    includeDrilledHoleFeatures = [bool](Try-GetValue { $holeTable.IncludeDrilledHoleFeatures })
+    includeCounterBoreHoleFeatures = [bool](Try-GetValue { $holeTable.IncludeCounterBoreHoleFeatures })
+    includeCounterSinkHoleFeatures = [bool](Try-GetValue { $holeTable.IncludeCounterSinkHoleFeatures })
+    includeThreadedHoleFeatures = [bool](Try-GetValue { $holeTable.IncludeThreadedHoleFeatures })
+    includeCircularCuts = [bool](Try-GetValue { $holeTable.IncludeCircularCuts })
+    includeCentermarks = [bool](Try-GetValue { $holeTable.IncludeCentermarks })
+    includeRecoveredPunchCenters = [bool](Try-GetValue { $holeTable.IncludeRecoveredPunchCenters })
+  }
+}
+
+function Get-SlotFeatureSummary($slotFeature) {
+  if ($null -eq $slotFeature) {
+    return $null
+  }
+
+  $definition = Try-GetValue { $slotFeature.Definition }
+  $widthExpression = Try-GetValue { [string]$definition.Width.Expression }
+  if ($null -eq $widthExpression) {
+    $widthExpression = Try-GetValue { [string]$definition.Width }
+  }
+
+  $lengthExpression = Try-GetValue { [string]$definition.Length.Expression }
+  if ($null -eq $lengthExpression) {
+    $lengthExpression = Try-GetValue { [string]$definition.Length }
+  }
+
+  $placementDefinition = Try-GetValue { $definition.PlacementDefinition }
+  $centerPointCount = 0
+  try {
+    $centerPointCount = [int]$placementDefinition.SlotCenterPoints.Count
+  } catch {
+  }
+
+  return [ordered]@{
+    name = [string]$slotFeature.Name
+    sketchName = Get-NullableString (Try-GetValue { $definition.Sketch.Name })
+    centerPointCount = $centerPointCount
+    widthExpression = Get-NullableString $widthExpression
+    lengthExpression = Get-NullableString $lengthExpression
+    extentType = Convert-PartFeatureExtentTypeLabel (Try-GetValue { $definition.ExtentType })
+    direction = Convert-RibThicknessDirectionLabel (Try-GetValue { $definition.ExtentDirection })
+    seatType = Convert-SeatTypeLabel (Try-GetValue { $definition.SeatType })
+    centerMarksType = Convert-SlotCenterMarksTypeLabel (Try-GetValue { $definition.CenterMarksType })
+    bodyCount = Try-GetValue { [int]$slotFeature.SurfaceBodies.Count }
+  }
 }
 
 function Convert-ObjectTypeName($type) {
@@ -11622,14 +11918,21 @@ if ($dimensionIndex -lt 1 -or $dimensionIndex -gt $sketch.DimensionConstraints.C
 }
 
 $dimension = $sketch.DimensionConstraints.Item($dimensionIndex)
-if (($null -eq $payload.driven) -and [string]::IsNullOrWhiteSpace($payload.expression)) {
-  throw 'Debes indicar una expression o driven para editar la cota.'
+if (($null -eq $payload.driven) -and [string]::IsNullOrWhiteSpace($payload.expression) -and (-not [bool]$payload.flipDirection)) {
+  throw 'Debes indicar expression, driven o flipDirection para editar la cota.'
 }
 if ($null -ne $payload.driven) {
   $dimension.Driven = [bool]$payload.driven
 }
 if (-not [string]::IsNullOrWhiteSpace($payload.expression)) {
   $dimension.Parameter.Expression = [string]$payload.expression
+}
+if ([bool]$payload.flipDirection) {
+  try {
+    $dimension.FlipDirection()
+  } catch {
+    throw "La cota $dimensionIndex no soporta FlipDirection en este contexto."
+  }
 }
 
 $result = [ordered]@{
@@ -14809,6 +15112,82 @@ Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
 `, 180000);
 }
 
+export async function listInventorPointClouds(): Promise<
+  InventorCommandResult<{ document: InventorDocumentSummary; pointClouds: InventorPointCloudSummary[] }>
+> {
+  return runInventorJson<{ document: InventorDocumentSummary; pointClouds: InventorPointCloudSummary[] }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-ModelDocumentRequired $app
+$componentDefinition = $doc.ComponentDefinition
+$pointClouds = @()
+
+foreach ($pointCloud in $componentDefinition.PointClouds) {
+  $pointClouds += Get-PointCloudSummary $pointCloud
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  pointClouds = $pointClouds
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 14 -Compress))
+`, 180000);
+}
+
+export async function attachInventorPointCloud(
+  input: InventorAttachPointCloudInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; pointCloud: InventorPointCloudSummary }>> {
+  const payload = JSON.stringify({
+    ...input,
+    pointCloudPath: resolveUserPath(input.pointCloudPath),
+  });
+
+  return runInventorJson<{ document: InventorDocumentSummary; pointCloud: InventorPointCloudSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-ModelDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$pointCloudPath = [string]$payload.pointCloudPath
+
+if (-not (Test-Path -LiteralPath $pointCloudPath)) {
+  throw "No existe el point cloud: $pointCloudPath"
+}
+
+$matrix = $app.TransientGeometry.CreateMatrix()
+if ($null -ne $payload.translation) {
+  $units = if ([string]::IsNullOrWhiteSpace($payload.units)) { 'mm' } else { [string]$payload.units }
+  $vector = Convert-VectorToCm $app $payload.translation $units
+  $matrix.SetTranslation($vector, $false)
+}
+
+$scale = if ($null -eq $payload.scale) { 1.0 } else { [double]$payload.scale }
+$pointCloud = $componentDefinition.PointClouds.Add($pointCloudPath, $matrix, $scale, $null)
+
+if ($null -ne $payload.visible) {
+  $pointCloud.Visible = [bool]$payload.visible
+}
+
+if ($null -ne $payload.density) {
+  $pointCloud.Density = [int]$payload.density
+}
+
+if ($null -ne $payload.maximumPointCount) {
+  $pointCloud.MaximumPointCount = [int]$payload.maximumPointCount
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  pointCloud = Get-PointCloudSummary $pointCloud
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 14 -Compress))
+`, 180000);
+}
+
 export async function listInventorPartFeatures(): Promise<
   InventorCommandResult<{ document: InventorDocumentSummary; features: InventorPartFeatureListEntry[] }>
 > {
@@ -14824,6 +15203,7 @@ $collections = @(
   @{ type = 'sweep'; collection = $componentDefinition.Features.SweepFeatures },
   @{ type = 'loft'; collection = $componentDefinition.Features.LoftFeatures },
   @{ type = 'rib'; collection = $componentDefinition.Features.RibFeatures },
+  @{ type = 'slot'; collection = $componentDefinition.Features.SlotFeatures },
   @{ type = 'hole'; collection = $componentDefinition.Features.HoleFeatures },
   @{ type = 'draft'; collection = $componentDefinition.Features.FaceDraftFeatures },
   @{ type = 'shell'; collection = $componentDefinition.Features.ShellFeatures },
@@ -16589,6 +16969,128 @@ Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
 `, 180000);
 }
 
+export async function createInventorSlot(
+  input: InventorSlotCreateInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; feature: InventorSlotFeatureSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; feature: InventorSlotFeatureSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-PartDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$componentDefinition = $doc.ComponentDefinition
+$sketch = Resolve-PlanarSketch $componentDefinition ([string]$payload.sketchName)
+
+if ($null -eq $payload.centerPointIndices -or $payload.centerPointIndices.Count -lt 1) {
+  throw 'Debes indicar al menos un centerPointIndices para crear el slot.'
+}
+
+$centerPoints = $app.TransientObjects.CreateObjectCollection()
+foreach ($pointIndexValue in $payload.centerPointIndices) {
+  $pointIndex = [int]$pointIndexValue
+  if ($pointIndex -lt 1 -or $pointIndex -gt $sketch.SketchPoints.Count) {
+    throw "El point index $pointIndex no existe en el sketch '$([string]$sketch.Name)'."
+  }
+
+  $centerPoints.Add($sketch.SketchPoints.Item($pointIndex)) | Out-Null
+}
+
+$directionTypeLabel = if ([string]::IsNullOrWhiteSpace($payload.directionType)) { 'horizontal' } else { [string]$payload.directionType }
+$directionType = Resolve-DirectionType $directionTypeLabel
+$directionEntity = $null
+if ($directionTypeLabel -eq 'custom') {
+  if ($null -eq $payload.directionEntity) {
+    throw 'Debes indicar directionEntity cuando directionType es custom.'
+  }
+
+  $directionEntity = Resolve-SketchEntityReference $sketch $payload.directionEntity
+}
+$rotationValue = if ([string]::IsNullOrWhiteSpace($payload.rotationExpression)) { $null } else { [string]$payload.rotationExpression }
+$flipRotation = if ($null -eq $payload.flipRotation) { $false } else { [bool]$payload.flipRotation }
+
+$placementDefinition = $componentDefinition.Features.SlotFeatures.CreateSketchPlacementDefinition(
+  $centerPoints,
+  $directionType,
+  $directionEntity,
+  $rotationValue,
+  $flipRotation
+)
+
+$filletTypeLabel = if ([string]::IsNullOrWhiteSpace($payload.filletType)) { 'fillets' } else { [string]$payload.filletType }
+$seatTypeLabel = if ([string]::IsNullOrWhiteSpace($payload.seatType)) { 'none' } else { [string]$payload.seatType }
+$definition = $componentDefinition.Features.SlotFeatures.CreateSlotDefinition(
+  $placementDefinition,
+  (Resolve-SlotFilletType $filletTypeLabel),
+  [string]$payload.widthExpression,
+  [string]$payload.lengthExpression,
+  (Resolve-SeatType $seatTypeLabel),
+  $null
+)
+$definition.CenterMarksType = Resolve-SlotCenterMarksType ([string]$payload.centerMarksType)
+
+switch ($seatTypeLabel.ToLowerInvariant()) {
+  'counterbore' {
+    if ([string]::IsNullOrWhiteSpace($payload.counterboreWidthExpression) -or [string]::IsNullOrWhiteSpace($payload.counterboreDepthExpression)) {
+      throw 'Debes indicar counterboreWidthExpression y counterboreDepthExpression para seatType counterbore.'
+    }
+
+    $definition.SetToCounterboreSeat([string]$payload.counterboreWidthExpression, [string]$payload.counterboreDepthExpression)
+  }
+  'countersink' {
+    if ([string]::IsNullOrWhiteSpace($payload.countersinkWidthExpression) -or [string]::IsNullOrWhiteSpace($payload.countersinkAngleExpression)) {
+      throw 'Debes indicar countersinkWidthExpression y countersinkAngleExpression para seatType countersink.'
+    }
+
+    $definition.SetToCountersinkSeat([string]$payload.countersinkWidthExpression, [string]$payload.countersinkAngleExpression)
+  }
+  'spotface' {
+    if ([string]::IsNullOrWhiteSpace($payload.spotfaceWidthExpression) -or [string]::IsNullOrWhiteSpace($payload.spotfaceDepthExpression)) {
+      throw 'Debes indicar spotfaceWidthExpression y spotfaceDepthExpression para seatType spotface.'
+    }
+
+    $definition.SetToSpotfaceSeat([string]$payload.spotfaceWidthExpression, [string]$payload.spotfaceDepthExpression)
+  }
+  default {
+    $definition.SetToNoneSeat()
+  }
+}
+
+$extentTypeLabel = if ([string]::IsNullOrWhiteSpace($payload.extentType)) { 'through_all' } else { [string]$payload.extentType }
+$directionLabel = if ([string]::IsNullOrWhiteSpace($payload.direction)) { 'positive' } else { [string]$payload.direction }
+if ($extentTypeLabel -eq 'distance') {
+  if ([string]::IsNullOrWhiteSpace($payload.distanceExpression)) {
+    throw 'Debes indicar distanceExpression cuando extentType es distance.'
+  }
+
+  $endMillType = if ([string]::Equals([string]$payload.endMillType, 'angled', [System.StringComparison]::OrdinalIgnoreCase)) {
+    [Inventor.SlotEndMillTypeEnum]::kAngledEndMillType
+  } else {
+    [Inventor.SlotEndMillTypeEnum]::kFlatEndMillType
+  }
+
+  $bottomTipAngle = if ([string]::IsNullOrWhiteSpace($payload.bottomTipAngleExpression)) { $null } else { [string]$payload.bottomTipAngleExpression }
+  $definition.SetDistanceExtent([string]$payload.distanceExpression, (Resolve-ExtentDirection $directionLabel), $endMillType, $bottomTipAngle)
+} else {
+  $definition.SetThroughAllExtent((Resolve-ExtentDirection $directionLabel))
+}
+
+$feature = $componentDefinition.Features.SlotFeatures.Add($definition)
+if (-not [string]::IsNullOrWhiteSpace($payload.featureName)) {
+  $feature.Name = [string]$payload.featureName
+}
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  feature = Get-SlotFeatureSummary $feature
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 14 -Compress))
+`, 180000);
+}
+
 export async function listInventorOccurrenceFaces(
   occurrenceName: string,
   bodyIndex = 1,
@@ -16997,6 +17499,72 @@ $result = [ordered]@{
 }
 
 Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
+`, 180000);
+}
+
+export async function addInventorHoleTable(
+  input: InventorHoleTableInput,
+): Promise<InventorCommandResult<{ document: InventorDocumentSummary; holeTable: InventorHoleTableSummary }>> {
+  const payload = JSON.stringify(input);
+
+  return runInventorJson<{ document: InventorDocumentSummary; holeTable: InventorHoleTableSummary }>(`
+$connection = Connect-Inventor $false $true
+$app = $connection.app
+$doc = Get-DrawingDocumentRequired $app
+$payload = ConvertFrom-Json @'
+${payload}
+'@
+$sheet = $doc.ActiveSheet
+$view = Get-DrawingViewRequired $sheet ([string]$payload.viewName)
+$units = if ([string]::IsNullOrWhiteSpace($payload.positionUnits)) { 'mm' } else { [string]$payload.positionUnits }
+$placementPoint = Convert-Point2dToCm $app $payload.placementPoint $units
+$style = Resolve-HoleTableStyle $doc.StylesManager (Get-NullableString $payload.styleName)
+$includeDrilledHoleFeatures = if ($null -eq $payload.includeDrilledHoleFeatures) { $true } else { [bool]$payload.includeDrilledHoleFeatures }
+$includeCounterBoreHoleFeatures = if ($null -eq $payload.includeCounterBoreHoleFeatures) { $true } else { [bool]$payload.includeCounterBoreHoleFeatures }
+$includeCounterSinkHoleFeatures = if ($null -eq $payload.includeCounterSinkHoleFeatures) { $true } else { [bool]$payload.includeCounterSinkHoleFeatures }
+$includeThreadedHoleFeatures = if ($null -eq $payload.includeThreadedHoleFeatures) { $true } else { [bool]$payload.includeThreadedHoleFeatures }
+$includeCircularCuts = if ($null -eq $payload.includeCircularCuts) { $true } else { [bool]$payload.includeCircularCuts }
+$includeCentermarks = if ($null -eq $payload.includeCentermarks) { $false } else { [bool]$payload.includeCentermarks }
+$includeRecoveredPunchCenters = if ($null -eq $payload.includeRecoveredPunchCenters) { $false } else { [bool]$payload.includeRecoveredPunchCenters }
+
+try {
+  $holeTable = $sheet.HoleTables.AddByFeatureType(
+    $view,
+    $placementPoint,
+    $includeDrilledHoleFeatures,
+    $includeCounterBoreHoleFeatures,
+    $includeCounterSinkHoleFeatures,
+    $includeThreadedHoleFeatures,
+    $includeCircularCuts,
+    $includeCentermarks,
+    $includeRecoveredPunchCenters,
+    $style,
+    $null
+  )
+} catch {
+  throw 'Inventor no pudo crear la hole table. Verifica que la drawing view muestre agujeros o slots anotables en esa orientacion y que el estilo activo soporte los features esperados.'
+}
+
+if (-not [string]::IsNullOrWhiteSpace($payload.title)) {
+  $holeTable.Title = [string]$payload.title
+}
+if ($null -ne $payload.showTitle) {
+  $holeTable.ShowTitle = [bool]$payload.showTitle
+}
+$holeTable.IncludeDrilledHoleFeatures = $includeDrilledHoleFeatures
+$holeTable.IncludeCounterBoreHoleFeatures = $includeCounterBoreHoleFeatures
+$holeTable.IncludeCounterSinkHoleFeatures = $includeCounterSinkHoleFeatures
+$holeTable.IncludeThreadedHoleFeatures = $includeThreadedHoleFeatures
+$holeTable.IncludeCircularCuts = $includeCircularCuts
+$holeTable.IncludeCentermarks = $includeCentermarks
+$holeTable.IncludeRecoveredPunchCenters = $includeRecoveredPunchCenters
+
+$result = [ordered]@{
+  document = Get-DocumentSummary $doc
+  holeTable = Get-HoleTableSummary $holeTable
+}
+
+Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 14 -Compress))
 `, 180000);
 }
 
