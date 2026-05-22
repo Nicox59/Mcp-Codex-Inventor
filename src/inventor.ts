@@ -16,7 +16,7 @@ import {
 const JSON_MARKER = "__MCP_JSON__";
 const POWERSHELL = "powershell.exe";
 const OUTPUT_LIMIT = 250000;
-const INVENTOR_INTEROP_PATH = "C:\\Program Files\\Autodesk\\Inventor 2026\\Bin\\Autodesk.Inventor.Interop.dll";
+const INVENTOR_INTEROP_PATH_OVERRIDE = process.env.INVENTOR_INTEROP_PATH?.trim() ?? "";
 const USER_DEFINED_PROPERTY_SET = "{D5CDD505-2E9C-101B-9397-08002B2CF9AE}";
 const STEP_TRANSLATOR_ADDIN = "{90AF7F40-0C01-11D5-8E83-0010B541CD80}";
 const STL_IMPORT_TRANSLATOR_ADDIN = "{81CA7D27-2DBE-4058-8188-9136F85FC859}";
@@ -2897,14 +2897,39 @@ ${body}
 }
 
 async function runInventorJson<T>(body: string, timeoutMs = 120000): Promise<InventorCommandResult<T>> {
-  const interopPath = INVENTOR_INTEROP_PATH.replace(/\\/g, "\\\\");
+  const interopPathOverride = INVENTOR_INTEROP_PATH_OVERRIDE.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 
   const script = `
 $ErrorActionPreference = 'Stop'
 
-$inventorInteropPath = "${interopPath}"
-if (Test-Path $inventorInteropPath) {
-  Add-Type -Path $inventorInteropPath | Out-Null
+$inventorInteropCandidates = @()
+$inventorInteropOverride = "${interopPathOverride}"
+if ($inventorInteropOverride) {
+  $inventorInteropCandidates += $inventorInteropOverride
+}
+
+try {
+  $activeInventor = [Runtime.InteropServices.Marshal]::GetActiveObject('Inventor.Application')
+  if ($activeInventor -and $activeInventor.Path) {
+    $inventorInteropCandidates += (Join-Path ([string]$activeInventor.Path) 'Autodesk.Inventor.Interop.dll')
+  }
+} catch {
+}
+
+$autodeskRoot = 'C:\\Program Files\\Autodesk'
+if (Test-Path $autodeskRoot) {
+  $inventorInteropCandidates += @(
+    Get-ChildItem $autodeskRoot -Directory -Filter 'Inventor *' |
+      Sort-Object Name -Descending |
+      ForEach-Object { Join-Path $_.FullName 'Bin\\Autodesk.Inventor.Interop.dll' }
+  )
+}
+
+foreach ($inventorInteropPath in @($inventorInteropCandidates | Where-Object { $_ } | Select-Object -Unique)) {
+  if (Test-Path $inventorInteropPath) {
+    Add-Type -Path $inventorInteropPath | Out-Null
+    break
+  }
 }
 
 function Get-DocumentTypeName([int]$documentType) {

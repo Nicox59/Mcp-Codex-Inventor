@@ -171,6 +171,7 @@ OPENAI_MODEL=gpt-4.1
 ```
 
 Hay un ejemplo en `.env.example`. El servidor carga `.env` automaticamente al iniciar.
+Para Inventor, el MCP intenta cargar `Autodesk.Inventor.Interop.dll` desde la instancia activa de Inventor o desde la version instalada mas nueva detectada en `C:\Program Files\Autodesk\Inventor *`. Solo si necesitas forzar una ruta concreta, agrega `INVENTOR_INTEROP_PATH=C:\ruta\Autodesk.Inventor.Interop.dll` en `.env`.
 
 ## Build
 
