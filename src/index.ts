@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { getDefaultMultimodalModel, getMultimodalProvider } from "./openai.js";
-import { activateInventorAddIn, addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorHoleTable, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, attachInventorPointCloud, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, completeInventor3dFinditCadFlow, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventor3dIntersectionCurve, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedCutSection, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSlot, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPlanePlanePoint, createInventorWorkPlaneThreePoints, createInventorWorkPlaneTwoPlanes, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, executeInventorCommand, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorOccurrenceDegreesOfFreedom, importInventorMeshFile, inspectDesktopWindow, inspectInventor3dSketch, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventor3dFinditUiPage, inspectInventorActiveDocument, invokeDesktopElement, invokeInventor3dFinditUiAction, listDesktopWindows, listInventor3dSketches, listInventorAddIns, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorControlDefinitions, listInventorDocuments, listInventorMeshFeatureSets, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPointClouds, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, listInventor3dFinditUiResults, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventor3dFinditUiResult, openInventorDocument, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, rotateInventorSketchObjects, saveInventorActiveDocumentAs, searchInventor3dFinditUi, setDesktopElementValue, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
+import { activateInventorAddIn, addInventorAngleConstraint, addInventorEdgeChamfer, addInventorEdgeFillet, addInventorFaceConstraint, addInventorHoleTable, addInventorInsertConstraint, addInventorJoint, addInventorOccurrence, addInventorSketchAngularDimension, addInventorSketchCoincidentConstraint, addInventorSketchConcentricConstraint, addInventorSketchDimension, addInventorSketchEntities, addInventorSketchEqualLengthConstraint, addInventorSketchFillet, addInventorSketchGroundConstraint, addInventorSketchMidpointToArcConstraint, addInventorSketchPointConstraint, addInventorSketchEqualRadiusConstraint, addInventorSketchLineConstraint, addInventorSketchMidpointConstraint, addInventorSketchSmoothConstraint, addInventorSketchSymmetryConstraint, addInventorSketchTangentConstraint, addInventorTangentConstraint, attachInventorPointCloud, combineInventorBodies, circularPatternInventorFeatures, circularPatternInventorSketch, closeInventorDocument, completeInventor3dFinditCadFlow, analyzeInventorInterference, captureInventorViews, captureInventorSectionViews, configureInventorConstraintLimits, createInventor3dIntersectionCurve, createInventorDeleteFace, createInventorDocument, createInventorCoil, createInventorFaceDraft, createInventorDrawingBaseView, createInventorDrilledHoles, createInventorKnit, createInventorLoft, createInventorMoveFace, createInventorPlanarSketch, createInventorProjectedCutSection, createInventorProjectedView, createInventorReplaceFace, createInventorRib, createInventorShell, createInventorSlot, createInventorSweep, createInventorThicken, createInventorWorkAxis, createInventorWorkPlaneOffset, createInventorWorkPlanePlanePoint, createInventorWorkPlaneThreePoints, createInventorWorkPlaneTwoPlanes, createInventorWorkPoint, deleteInventorSketch, deleteInventorWorkAxis, deleteInventorWorkPlane, deleteInventorWorkPoint, deleteInventorPartFeature, deleteInventorSketchConstraints, deleteInventorSketchDimensions, designWithReviewInventorPart, driveInventorRelationship, editInventorCircularPatternFeature, editInventorFaceDraftFeature, editInventorJoint, editInventorRectangularPatternFeature, editInventorMirrorFeature, editInventorRevolveFeature, editInventorLoftFeature, editInventorSketchCircularPattern, editInventorSketchRectangularPattern, editInventorShellFeature, editInventorSketchArc, editInventorSketchCircle, editInventorSketchControlPointSpline, editInventorSketchDimension, editInventorSketchEllipse, editInventorSketchEllipticalArc, editInventorSketchImage, editInventorSketchLine, editInventorSketchPoint, editInventorSketchSpline, editInventorSketchTextBox, editInventorExtrudeFeature, editInventorSweepFeature, ensureInventorDocument, executeInventorCommand, exportInventorActiveDocument, findInventorVisibleOccurrences, getInventorAssemblyMirrorStatus, getInventorAutodeskAssistantStatus, getInventorContentCenterStatus, getInventorOccurrenceDegreesOfFreedom, importInventorMeshFile, inspectDesktopWindow, inspectInventor3dSketch, inspectInventorSketch, getInventorActiveDocument, getInventorStatus, inspectInventor3dFinditUiPage, inspectInventorActiveDocument, invokeDesktopElement, invokeInventor3dFinditUiAction, listDesktopWindows, listInventor3dSketches, listInventorAddIns, listInventorBodyEdges, listInventorBodyFaces, listInventorAssemblyRelationships, listInventorBodies, listInventorControlDefinitions, listInventorDocuments, listInventorMeshFeatureSets, listInventorOccurrenceEdges, listInventorOccurrenceFaces, listInventorOccurrences, listInventorPartFeatures, listInventorPointClouds, listInventorPropertySets, listInventorSketchConstraints, listInventorSketchDimensions, listInventorSketches, listInventorUserParameters, listInventor3dFinditUiResults, mirrorInventorFeatures, moveInventorSketchObjects, offsetInventorSketchEntities, offsetInventorSketchEntitiesByPoint, openInventor3dFinditUiResult, openInventorAssemblyMirror, openInventorAutodeskAssistant, openInventorContentCenter, openInventorDocument, publishInventorAssemblyToContentCenter, rectangularPatternInventorSketch, rectangularPatternInventorFeatures, renameInventorPartFeature, renameInventorSketch, replaceInventorOccurrenceFromContentCenter, rotateInventorSketchObjects, saveInventorActiveDocumentAs, searchInventor3dFinditUi, setDesktopElementValue, setInventorPartFeatureSuppressed, splitInventorBody, sweepInventorRelationshipMotion, measureInventorMinimumDistance, multimodalReviewInventorPart3d, upsertInventorCustomProperties, upsertInventorUserParameters, validateInventorAssembly, validateInventorPart3d, reviewInventorPart3d, deleteInventorSketchEntities, extrudeInventorSketch, revolveInventorSketch, } from "./inventor.js";
 import { analyzeInventorCylindricalFit } from "./inventor.js";
 const defaultMultimodalProvider = getMultimodalProvider();
 const defaultMultimodalModel = getDefaultMultimodalModel(defaultMultimodalProvider);
@@ -47,6 +47,31 @@ const inventorControlDefinitionSchema = z.object({
     builtIn: z.boolean(),
     enabled: z.boolean(),
     classification: z.number().nullable(),
+});
+const inventorAutodeskAssistantStatusSchema = z.object({
+    available: z.boolean(),
+    activated: z.boolean(),
+    addIn: inventorApplicationAddInSchema.nullable(),
+    commands: z.array(inventorControlDefinitionSchema),
+    enabledCommandNames: z.array(z.string()),
+    recommendedInternalName: z.string().nullable(),
+});
+const inventorAssemblyMirrorStatusSchema = z.object({
+    available: z.boolean(),
+    activeDocument: inventorDocumentSummarySchema.nullable(),
+    commands: z.array(inventorControlDefinitionSchema),
+    enabledCommandNames: z.array(z.string()),
+    recommendedInternalName: z.string().nullable(),
+    findOtherInternalName: z.string().nullable(),
+});
+const inventorContentCenterStatusSchema = z.object({
+    available: z.boolean(),
+    activeDocument: inventorDocumentSummarySchema.nullable(),
+    commands: z.array(inventorControlDefinitionSchema),
+    enabledCommandNames: z.array(z.string()),
+    recommendedPlaceInternalName: z.string().nullable(),
+    recommendedPublishAssemblyInternalName: z.string().nullable(),
+    recommendedReplaceInternalName: z.string().nullable(),
 });
 const inventorMeshFeatureSetSchema = z.object({
     index: z.number(),
@@ -2061,6 +2086,219 @@ server.registerTool("inventor_activate_addin", {
             {
                 type: "text",
                 text: `Add-in activo: ${result.addIn.displayName ?? result.addIn.classId ?? "(sin nombre)"}`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_autodesk_assistant_status", {
+    title: "Inventor Autodesk Assistant Status",
+    description: "Verifica si Autodesk Assistant esta disponible en Inventor 2027+, si el add-in esta activo y que comandos expone la sesion actual.",
+    inputSchema: {},
+    outputSchema: inventorAutodeskAssistantStatusSchema,
+}, async () => {
+    const { result } = await getInventorAutodeskAssistantStatus();
+    return {
+        content: [
+            {
+                type: "text",
+                text: !result.available
+                    ? "Autodesk Assistant no aparece disponible en esta sesion de Inventor."
+                    : [
+                        `Autodesk Assistant ${result.activated ? "activo" : "detectado pero no activo"}.`,
+                        result.recommendedInternalName ? `Comando recomendado: ${result.recommendedInternalName}` : null,
+                        result.enabledCommandNames.length > 0
+                            ? `Comandos habilitados: ${result.enabledCommandNames.join(", ")}`
+                            : "No detecte comandos habilitados del Assistant en este contexto.",
+                    ].filter((value) => value !== null).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_autodesk_assistant_open", {
+    title: "Inventor Autodesk Assistant Open",
+    description: "Activa Autodesk Assistant y abre su panel dentro de Inventor. Sirve para usarlo como copiloto contextual, no como backend estructurado del MCP.",
+    inputSchema: {
+        internalName: z.string().optional(),
+        synchronous: z.boolean().default(true),
+    },
+    outputSchema: {
+        addIn: inventorApplicationAddInSchema.nullable(),
+        command: inventorControlDefinitionSchema,
+        activeDocument: inventorDocumentSummarySchema.nullable(),
+        availableCommands: z.array(inventorControlDefinitionSchema),
+    },
+}, async ({ internalName, synchronous = true }) => {
+    const { result } = await openInventorAutodeskAssistant({
+        internalName,
+        synchronous,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: [
+                    `Autodesk Assistant abierto con ${result.command.internalName ?? "(sin internalName)"}.`,
+                    result.addIn?.activated ? "Add-in activo." : null,
+                ].filter((value) => value !== null).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_assembly_mirror_status", {
+    title: "Inventor Assembly Mirror Status",
+    description: "Verifica si los comandos de Assembly Mirror estan disponibles en la sesion actual y si el contexto del ensamblaje los deja habilitados.",
+    inputSchema: {},
+    outputSchema: inventorAssemblyMirrorStatusSchema,
+}, async () => {
+    const { result } = await getInventorAssemblyMirrorStatus();
+    return {
+        content: [
+            {
+                type: "text",
+                text: !result.available
+                    ? "No detecte comandos de Assembly Mirror en esta sesion."
+                    : [
+                        result.activeDocument ? `Documento activo: ${result.activeDocument.name} (${result.activeDocument.documentTypeName})` : "Sin documento activo.",
+                        result.recommendedInternalName ? `Comando recomendado: ${result.recommendedInternalName}` : null,
+                        result.enabledCommandNames.length > 0
+                            ? `Comandos habilitados: ${result.enabledCommandNames.join(", ")}`
+                            : "Los comandos existen, pero no hay ninguno habilitado con el contexto actual.",
+                    ].filter((value) => value !== null).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_assembly_mirror_open", {
+    title: "Inventor Assembly Mirror Open",
+    description: "Abre el comando nativo de Mirror Components en un ensamblaje. En Inventor 2027 este dialogo incluye las mejoras de asociatividad, exclusiones y placement.",
+    inputSchema: {
+        internalName: z.string().optional(),
+        synchronous: z.boolean().default(false),
+    },
+    outputSchema: {
+        activeDocument: inventorDocumentSummarySchema.nullable(),
+        command: inventorControlDefinitionSchema,
+        availableCommands: z.array(inventorControlDefinitionSchema),
+    },
+}, async ({ internalName, synchronous = false }) => {
+    const { result } = await openInventorAssemblyMirror({
+        internalName,
+        synchronous,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Assembly Mirror ejecutado con ${result.command.internalName ?? "(sin internalName)"}.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_content_center_status", {
+    title: "Inventor Content Center Status",
+    description: "Verifica los comandos disponibles de Content Center, incluyendo abrir, publicar ensamblajes y reemplazar componentes desde la biblioteca.",
+    inputSchema: {},
+    outputSchema: inventorContentCenterStatusSchema,
+}, async () => {
+    const { result } = await getInventorContentCenterStatus();
+    return {
+        content: [
+            {
+                type: "text",
+                text: !result.available
+                    ? "No detecte comandos de Content Center en esta sesion."
+                    : [
+                        result.activeDocument ? `Documento activo: ${result.activeDocument.name} (${result.activeDocument.documentTypeName})` : "Sin documento activo.",
+                        result.recommendedPlaceInternalName ? `Abrir/insertar: ${result.recommendedPlaceInternalName}` : null,
+                        result.recommendedPublishAssemblyInternalName ? `Publicar ensamblaje: ${result.recommendedPublishAssemblyInternalName}` : null,
+                        result.recommendedReplaceInternalName ? `Reemplazar desde biblioteca: ${result.recommendedReplaceInternalName}` : null,
+                    ].filter((value) => value !== null).join("\n"),
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_content_center_open", {
+    title: "Inventor Content Center Open",
+    description: "Abre el dialogo de Place from Content Center para insertar contenido, incluyendo las bibliotecas con assemblies reutilizables de Inventor 2027.",
+    inputSchema: {
+        internalName: z.string().optional(),
+        synchronous: z.boolean().default(false),
+    },
+    outputSchema: {
+        activeDocument: inventorDocumentSummarySchema.nullable(),
+        command: inventorControlDefinitionSchema,
+        availableCommands: z.array(inventorControlDefinitionSchema),
+    },
+}, async ({ internalName, synchronous = false }) => {
+    const { result } = await openInventorContentCenter({
+        internalName,
+        synchronous,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Content Center abierto con ${result.command.internalName ?? "(sin internalName)"}.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_content_center_publish_assembly", {
+    title: "Inventor Content Center Publish Assembly",
+    description: "Abre el flujo nativo para publicar el ensamblaje activo en Content Center, una de las novedades destacadas de Inventor 2027.",
+    inputSchema: {
+        internalName: z.string().optional(),
+        synchronous: z.boolean().default(false),
+    },
+    outputSchema: {
+        activeDocument: inventorDocumentSummarySchema.nullable(),
+        command: inventorControlDefinitionSchema,
+        availableCommands: z.array(inventorControlDefinitionSchema),
+    },
+}, async ({ internalName, synchronous = false }) => {
+    const { result } = await publishInventorAssemblyToContentCenter({
+        internalName,
+        synchronous,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Publicacion de ensamblaje lanzada con ${result.command.internalName ?? "(sin internalName)"}.`,
+            },
+        ],
+        structuredContent: result,
+    };
+});
+server.registerTool("inventor_content_center_replace_component", {
+    title: "Inventor Content Center Replace Component",
+    description: "Abre el reemplazo desde Content Center para la ocurrencia seleccionada en un ensamblaje.",
+    inputSchema: {
+        internalName: z.string().optional(),
+        synchronous: z.boolean().default(false),
+    },
+    outputSchema: {
+        activeDocument: inventorDocumentSummarySchema.nullable(),
+        command: inventorControlDefinitionSchema,
+        availableCommands: z.array(inventorControlDefinitionSchema),
+    },
+}, async ({ internalName, synchronous = false }) => {
+    const { result } = await replaceInventorOccurrenceFromContentCenter({
+        internalName,
+        synchronous,
+    });
+    return {
+        content: [
+            {
+                type: "text",
+                text: `Reemplazo desde Content Center lanzado con ${result.command.internalName ?? "(sin internalName)"}.`,
             },
         ],
         structuredContent: result,

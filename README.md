@@ -173,6 +173,10 @@ OPENAI_MODEL=gpt-4.1
 Hay un ejemplo en `.env.example`. El servidor carga `.env` automaticamente al iniciar.
 Para Inventor, el MCP intenta cargar `Autodesk.Inventor.Interop.dll` desde la instancia activa de Inventor o desde la version instalada mas nueva detectada en `C:\Program Files\Autodesk\Inventor *`. Solo si necesitas forzar una ruta concreta, agrega `INVENTOR_INTEROP_PATH=C:\ruta\Autodesk.Inventor.Interop.dll` en `.env`.
 
+Nota sobre Autodesk Assistant en Inventor 2027: el MCP puede detectarlo y abrir su panel, pero no lo trata como reemplazo directo de `MULTIMODAL_PROVIDER`. Hoy la capa multimodal del servidor espera respuestas estructuradas y repetibles desde `ollama`, `openai` o `claude`; Autodesk Assistant esta documentado como asistente conversacional in-product y Autodesk no publica en Inventor una API equivalente para pedirle una auditoria visual y recibir JSON estable.
+
+Nota sobre cobertura 2027: el MCP ya expone `Slot`, `Flip Direction`, `Hole Table` con slots, `Point Clouds`, `Autodesk Assistant`, `Assembly Mirror` y `Content Center` para assemblies reutilizables. Algunas mejoras 2027 de drawings, como el soporte especifico de slots dentro de `Automated Centerlines`, siguen sin una propiedad publica equivalente en la API documentada de Inventor, asi que hoy solo pueden usarse desde el propio comando nativo de Inventor y no como ajuste fino estructurado del MCP.
+
 ## Build
 
 ```bash
@@ -306,6 +310,38 @@ La respuesta incluye `cadFlow.downloadedFiles`, `cadFlow.invokedSteps`, `cadFlow
 ### `inventor_activate_addin`
 
 Activa un add-in por `classId`/`clientId` o por nombre visible.
+
+### `inventor_autodesk_assistant_status`
+
+Verifica si `Autodesk Assistant` esta disponible en Inventor 2027+, si el add-in esta activo y que comandos del panel aparecen habilitados en la sesion actual.
+
+### `inventor_autodesk_assistant_open`
+
+Activa `Autodesk Assistant` y abre su panel dentro de Inventor. Es util cuando quieres aprovechar su ayuda contextual sobre el modelo actual o sus prompts nativos de Inventor 2027, pero no sustituye el gate automatizado de `inventor_design_with_review`.
+
+### `inventor_assembly_mirror_status`
+
+Inspecciona si los comandos de `Mirror Components` estan disponibles y habilitados en el ensamblaje/contexto activo.
+
+### `inventor_assembly_mirror_open`
+
+Abre el comando nativo de `Mirror Components`. En Inventor 2027 este flujo incluye las mejoras nuevas de asociatividad, exclusiones, `Save Copy As`, `feature tree mirror` y placement asociativo.
+
+### `inventor_content_center_status`
+
+Lista los comandos detectados de `Content Center` para abrir bibliotecas, publicar ensamblajes y reemplazar componentes.
+
+### `inventor_content_center_open`
+
+Abre `Place from Content Center` en el ensamblaje activo. Sirve tambien para insertar assemblies publicados en Content Center, una de las novedades destacadas de Inventor 2027.
+
+### `inventor_content_center_publish_assembly`
+
+Abre el flujo de `Publish Assembly to Content Center` para el ensamblaje activo.
+
+### `inventor_content_center_replace_component`
+
+Abre el reemplazo desde `Content Center` para la ocurrencia seleccionada del ensamblaje activo.
 
 ### `inventor_list_commands`
 

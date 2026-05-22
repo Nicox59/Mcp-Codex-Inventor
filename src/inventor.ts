@@ -23,6 +23,29 @@ const STL_IMPORT_TRANSLATOR_ADDIN = "{81CA7D27-2DBE-4058-8188-9136F85FC859}";
 const STL_TRANSLATOR_ADDIN = "{533E9A98-FC3B-11D4-8E7E-0010B541CD80}";
 const OBJ_IMPORT_TRANSLATOR_ADDIN = "{C420F7E4-98FD-4A57-BC1E-04D1D683EFDF}";
 const PDF_TRANSLATOR_ADDIN = "{0AC6FD96-2F4D-42CE-8BE0-8AEA580399E4}";
+const INVENTOR_AUTODESK_ASSISTANT_ADDIN = "{F4BF6CE6-4EEC-4452-B66C-523317869690}";
+const INVENTOR_AUTODESK_ASSISTANT_COMMAND_ORDER = [
+  "AppAutodeskAssistantCmd",
+  "autodeskassistantpanel",
+  "AppDesignAssistantCmd",
+] as const;
+const INVENTOR_ASSEMBLY_MIRROR_COMMAND_ORDER = [
+  "AssemblyMirrorComponentCmd",
+  "AssemblyEditMirrorComponentPatternCtxCmd",
+  "AssemblyFindOtherMirrorComponentCmd",
+] as const;
+const INVENTOR_CONTENT_CENTER_PLACE_COMMAND_ORDER = [
+  "CCV2PlaceButton",
+  "CCV2PlaceButtonCM",
+] as const;
+const INVENTOR_CONTENT_CENTER_PUBLISH_ASSEMBLY_COMMAND_ORDER = [
+  "CCV2PublishAsmButton",
+] as const;
+const INVENTOR_CONTENT_CENTER_REPLACE_COMMAND_ORDER = [
+  "CCV2ReplaceButtonCM",
+  "CCV2ReplaceButton",
+] as const;
+const INVENTOR_CONTENT_CENTER_CLIENT_ID = "{3D88D7B5-6DD8-4205-A2B5-2B51F7BF74A7}";
 
 export type InventorDocumentType = "part" | "assembly" | "drawing";
 export type InventorLengthUnits = "mm" | "cm" | "m" | "in" | "ft";
@@ -539,6 +562,87 @@ export type InventorControlDefinitionSummary = {
   enabled: boolean;
   classification: number | null;
 };
+
+export type InventorAutodeskAssistantStatus = {
+  available: boolean;
+  activated: boolean;
+  addIn: InventorApplicationAddInSummary | null;
+  commands: InventorControlDefinitionSummary[];
+  enabledCommandNames: string[];
+  recommendedInternalName: string | null;
+};
+
+export type InventorAssemblyMirrorStatus = {
+  available: boolean;
+  activeDocument: InventorDocumentSummary | null;
+  commands: InventorControlDefinitionSummary[];
+  enabledCommandNames: string[];
+  recommendedInternalName: string | null;
+  findOtherInternalName: string | null;
+};
+
+export type InventorContentCenterStatus = {
+  available: boolean;
+  activeDocument: InventorDocumentSummary | null;
+  commands: InventorControlDefinitionSummary[];
+  enabledCommandNames: string[];
+  recommendedPlaceInternalName: string | null;
+  recommendedPublishAssemblyInternalName: string | null;
+  recommendedReplaceInternalName: string | null;
+};
+
+function pickInventorAutodeskAssistantCommand(
+  commands: InventorControlDefinitionSummary[],
+): InventorControlDefinitionSummary | null {
+  for (const internalName of INVENTOR_AUTODESK_ASSISTANT_COMMAND_ORDER) {
+    const preferred = commands.find(
+      (command) =>
+        command.enabled &&
+        command.internalName !== null &&
+        command.internalName.localeCompare(internalName, undefined, { sensitivity: "accent" }) === 0,
+    );
+    if (preferred) {
+      return preferred;
+    }
+  }
+
+  return commands.find((command) => command.enabled) ?? commands[0] ?? null;
+}
+
+function pickInventorPreferredCommand(
+  commands: InventorControlDefinitionSummary[],
+  preferredNames: readonly string[],
+): InventorControlDefinitionSummary | null {
+  for (const internalName of preferredNames) {
+    const preferred = commands.find(
+      (command) =>
+        command.enabled &&
+        command.internalName !== null
+        && command.internalName.localeCompare(internalName, undefined, { sensitivity: "accent" }) === 0,
+    );
+    if (preferred) {
+      return preferred;
+    }
+  }
+
+  const anyEnabled = commands.find((command) => command.enabled);
+  if (anyEnabled) {
+    return anyEnabled;
+  }
+
+  for (const internalName of preferredNames) {
+    const preferred = commands.find(
+      (command) =>
+        command.internalName !== null
+        && command.internalName.localeCompare(internalName, undefined, { sensitivity: "accent" }) === 0,
+    );
+    if (preferred) {
+      return preferred;
+    }
+  }
+
+  return commands[0] ?? null;
+}
 
 export type InventorMeshFeatureSetSummary = {
   index: number;
@@ -7483,6 +7587,362 @@ $result = [ordered]@{
 
 Write-Output ('${JSON_MARKER}' + ($result | ConvertTo-Json -Depth 12 -Compress))
 `);
+}
+
+export async function getInventorAutodeskAssistantStatus(): Promise<
+  InventorCommandResult<InventorAutodeskAssistantStatus>
+> {
+  const [addInsResponse, commandsResponse] = await Promise.all([
+    listInventorAddIns({
+      search: "Autodesk Assistant",
+      limit: 20,
+    }),
+    listInventorControlDefinitions({
+      search: "Assistant",
+      builtIn: true,
+      limit: 50,
+    }),
+  ]);
+
+  const addIn = addInsResponse.result.addIns.find(
+    (candidate) =>
+      candidate.classId !== null &&
+      candidate.classId.localeCompare(INVENTOR_AUTODESK_ASSISTANT_ADDIN, undefined, { sensitivity: "accent" }) === 0,
+  )
+    ?? addInsResponse.result.addIns[0]
+    ?? null;
+  const commands = commandsResponse.result.commands.filter(
+    (command) =>
+      command.internalName !== null
+      && INVENTOR_AUTODESK_ASSISTANT_COMMAND_ORDER.some(
+        (internalName) => command.internalName !== null && command.internalName.localeCompare(internalName, undefined, { sensitivity: "accent" }) === 0,
+      ),
+  );
+  const recommendedCommand = pickInventorAutodeskAssistantCommand(commands);
+
+  return {
+    stdout: [addInsResponse.stdout, commandsResponse.stdout].filter((value) => value.length > 0).join("\n").trim(),
+    stderr: [addInsResponse.stderr, commandsResponse.stderr].filter((value) => value.length > 0).join("\n").trim(),
+    result: {
+      available: addIn !== null || commands.length > 0,
+      activated: addIn?.activated ?? false,
+      addIn,
+      commands,
+      enabledCommandNames: commands
+        .filter((command) => command.enabled && command.internalName !== null)
+        .map((command) => command.internalName as string),
+      recommendedInternalName: recommendedCommand?.internalName ?? null,
+    },
+  };
+}
+
+export async function openInventorAutodeskAssistant(input?: {
+  synchronous?: boolean;
+  internalName?: string;
+}): Promise<
+  InventorCommandResult<{
+    addIn: InventorApplicationAddInSummary | null;
+    command: InventorControlDefinitionSummary;
+    activeDocument: InventorDocumentSummary | null;
+    availableCommands: InventorControlDefinitionSummary[];
+  }>
+> {
+  const statusResponse = await getInventorAutodeskAssistantStatus();
+  const status = statusResponse.result;
+
+  if (!status.available) {
+    throw new Error("Autodesk Assistant no aparece disponible en esta sesion de Inventor.");
+  }
+
+  const requestedInternalName = input?.internalName?.trim() || null;
+  const targetInternalName = requestedInternalName ?? status.recommendedInternalName;
+  if (targetInternalName === null) {
+    throw new Error("No encontre un comando habilitado de Autodesk Assistant para ejecutar.");
+  }
+
+  const addIn = status.addIn?.activated
+    ? status.addIn
+    : (await activateInventorAddIn({ classId: INVENTOR_AUTODESK_ASSISTANT_ADDIN })).result.addIn;
+  const commandResponse = await executeInventorCommand({
+    internalName: targetInternalName,
+    synchronous: input?.synchronous ?? true,
+    addInClassId: addIn.classId ?? INVENTOR_AUTODESK_ASSISTANT_ADDIN,
+  });
+
+  return {
+    stdout: [statusResponse.stdout, commandResponse.stdout].filter((value) => value.length > 0).join("\n").trim(),
+    stderr: [statusResponse.stderr, commandResponse.stderr].filter((value) => value.length > 0).join("\n").trim(),
+    result: {
+      addIn,
+      command: commandResponse.result.command,
+      activeDocument: commandResponse.result.activeDocument,
+      availableCommands: status.commands,
+    },
+  };
+}
+
+export async function getInventorAssemblyMirrorStatus(): Promise<
+  InventorCommandResult<InventorAssemblyMirrorStatus>
+> {
+  const [statusResponse, commandsResponse] = await Promise.all([
+    getInventorStatus(),
+    listInventorControlDefinitions({
+      search: "Mirror",
+      builtIn: true,
+      limit: 100,
+    }),
+  ]);
+
+  const commands = commandsResponse.result.commands.filter(
+    (command) =>
+      command.internalName !== null
+      && INVENTOR_ASSEMBLY_MIRROR_COMMAND_ORDER.some(
+        (internalName) => command.internalName !== null && command.internalName.localeCompare(internalName, undefined, { sensitivity: "accent" }) === 0,
+      ),
+  );
+  const recommendedCommand = pickInventorPreferredCommand(commands, INVENTOR_ASSEMBLY_MIRROR_COMMAND_ORDER);
+  const findOtherCommand = commands.find(
+    (command) =>
+      command.internalName !== null
+      && command.internalName.localeCompare("AssemblyFindOtherMirrorComponentCmd", undefined, { sensitivity: "accent" }) === 0,
+  ) ?? null;
+
+  return {
+    stdout: [statusResponse.stdout, commandsResponse.stdout].filter((value) => value.length > 0).join("\n").trim(),
+    stderr: [statusResponse.stderr, commandsResponse.stderr].filter((value) => value.length > 0).join("\n").trim(),
+    result: {
+      available: commands.length > 0,
+      activeDocument: statusResponse.result.activeDocument,
+      commands,
+      enabledCommandNames: commands
+        .filter((command) => command.enabled && command.internalName !== null)
+        .map((command) => command.internalName as string),
+      recommendedInternalName: recommendedCommand?.internalName ?? null,
+      findOtherInternalName: findOtherCommand?.internalName ?? null,
+    },
+  };
+}
+
+export async function openInventorAssemblyMirror(input?: {
+  synchronous?: boolean;
+  internalName?: string;
+}): Promise<
+  InventorCommandResult<{
+    activeDocument: InventorDocumentSummary | null;
+    command: InventorControlDefinitionSummary;
+    availableCommands: InventorControlDefinitionSummary[];
+  }>
+> {
+  const statusResponse = await getInventorAssemblyMirrorStatus();
+  const status = statusResponse.result;
+  const targetInternalName = input?.internalName?.trim() || status.recommendedInternalName;
+
+  if (!status.available || targetInternalName === null) {
+    throw new Error("No encontre comandos de Assembly Mirror disponibles en esta sesion.");
+  }
+
+  const selectedCommand = status.commands.find(
+    (command) =>
+      command.internalName !== null
+      && command.internalName.localeCompare(targetInternalName, undefined, { sensitivity: "accent" }) === 0,
+  ) ?? null;
+  if (selectedCommand !== null && !selectedCommand.enabled) {
+    throw new Error(
+      "El comando de Assembly Mirror existe pero Inventor lo tiene deshabilitado en este contexto. Selecciona componentes y un plano valido en un ensamblaje antes de volver a intentarlo.",
+    );
+  }
+
+  const commandResponse = await executeInventorCommand({
+    internalName: targetInternalName,
+    synchronous: input?.synchronous ?? false,
+  });
+
+  return {
+    stdout: [statusResponse.stdout, commandResponse.stdout].filter((value) => value.length > 0).join("\n").trim(),
+    stderr: [statusResponse.stderr, commandResponse.stderr].filter((value) => value.length > 0).join("\n").trim(),
+    result: {
+      activeDocument: commandResponse.result.activeDocument,
+      command: commandResponse.result.command,
+      availableCommands: status.commands,
+    },
+  };
+}
+
+export async function getInventorContentCenterStatus(): Promise<
+  InventorCommandResult<InventorContentCenterStatus>
+> {
+  const [statusResponse, commandsResponse] = await Promise.all([
+    getInventorStatus(),
+    listInventorControlDefinitions({
+      clientId: INVENTOR_CONTENT_CENTER_CLIENT_ID,
+      limit: 100,
+    }),
+  ]);
+
+  const commands = commandsResponse.result.commands.filter(
+    (command) =>
+      command.internalName !== null
+      && (
+        INVENTOR_CONTENT_CENTER_PLACE_COMMAND_ORDER.some(
+          (internalName) => command.internalName !== null && command.internalName.localeCompare(internalName, undefined, { sensitivity: "accent" }) === 0,
+        )
+        || INVENTOR_CONTENT_CENTER_PUBLISH_ASSEMBLY_COMMAND_ORDER.some(
+          (internalName) => command.internalName !== null && command.internalName.localeCompare(internalName, undefined, { sensitivity: "accent" }) === 0,
+        )
+        || INVENTOR_CONTENT_CENTER_REPLACE_COMMAND_ORDER.some(
+          (internalName) => command.internalName !== null && command.internalName.localeCompare(internalName, undefined, { sensitivity: "accent" }) === 0,
+        )
+      ),
+  );
+
+  const recommendedPlaceCommand = pickInventorPreferredCommand(commands, INVENTOR_CONTENT_CENTER_PLACE_COMMAND_ORDER);
+  const recommendedPublishAssemblyCommand = pickInventorPreferredCommand(commands, INVENTOR_CONTENT_CENTER_PUBLISH_ASSEMBLY_COMMAND_ORDER);
+  const recommendedReplaceCommand = pickInventorPreferredCommand(commands, INVENTOR_CONTENT_CENTER_REPLACE_COMMAND_ORDER);
+
+  return {
+    stdout: [statusResponse.stdout, commandsResponse.stdout].filter((value) => value.length > 0).join("\n").trim(),
+    stderr: [statusResponse.stderr, commandsResponse.stderr].filter((value) => value.length > 0).join("\n").trim(),
+    result: {
+      available: commands.length > 0,
+      activeDocument: statusResponse.result.activeDocument,
+      commands,
+      enabledCommandNames: commands
+        .filter((command) => command.enabled && command.internalName !== null)
+        .map((command) => command.internalName as string),
+      recommendedPlaceInternalName: recommendedPlaceCommand?.internalName ?? null,
+      recommendedPublishAssemblyInternalName: recommendedPublishAssemblyCommand?.internalName ?? null,
+      recommendedReplaceInternalName: recommendedReplaceCommand?.internalName ?? null,
+    },
+  };
+}
+
+export async function openInventorContentCenter(input?: {
+  synchronous?: boolean;
+  internalName?: string;
+}): Promise<
+  InventorCommandResult<{
+    activeDocument: InventorDocumentSummary | null;
+    command: InventorControlDefinitionSummary;
+    availableCommands: InventorControlDefinitionSummary[];
+  }>
+> {
+  const statusResponse = await getInventorContentCenterStatus();
+  const status = statusResponse.result;
+  const targetInternalName = input?.internalName?.trim() || status.recommendedPlaceInternalName;
+
+  if (!status.available || targetInternalName === null) {
+    throw new Error("No encontre comandos de Content Center disponibles en esta sesion.");
+  }
+
+  const selectedCommand = status.commands.find(
+    (command) =>
+      command.internalName !== null
+      && command.internalName.localeCompare(targetInternalName, undefined, { sensitivity: "accent" }) === 0,
+  ) ?? null;
+  if (selectedCommand !== null && !selectedCommand.enabled) {
+    throw new Error("El comando de Content Center existe, pero no esta habilitado con el documento o seleccion actual.");
+  }
+
+  const commandResponse = await executeInventorCommand({
+    internalName: targetInternalName,
+    synchronous: input?.synchronous ?? false,
+  });
+
+  return {
+    stdout: [statusResponse.stdout, commandResponse.stdout].filter((value) => value.length > 0).join("\n").trim(),
+    stderr: [statusResponse.stderr, commandResponse.stderr].filter((value) => value.length > 0).join("\n").trim(),
+    result: {
+      activeDocument: commandResponse.result.activeDocument,
+      command: commandResponse.result.command,
+      availableCommands: status.commands,
+    },
+  };
+}
+
+export async function publishInventorAssemblyToContentCenter(input?: {
+  synchronous?: boolean;
+  internalName?: string;
+}): Promise<
+  InventorCommandResult<{
+    activeDocument: InventorDocumentSummary | null;
+    command: InventorControlDefinitionSummary;
+    availableCommands: InventorControlDefinitionSummary[];
+  }>
+> {
+  const statusResponse = await getInventorContentCenterStatus();
+  const status = statusResponse.result;
+  const targetInternalName = input?.internalName?.trim() || status.recommendedPublishAssemblyInternalName;
+
+  if (!status.available || targetInternalName === null) {
+    throw new Error("No encontre el comando de publicar ensamblaje en Content Center.");
+  }
+
+  const selectedCommand = status.commands.find(
+    (command) =>
+      command.internalName !== null
+      && command.internalName.localeCompare(targetInternalName, undefined, { sensitivity: "accent" }) === 0,
+  ) ?? null;
+  if (selectedCommand !== null && !selectedCommand.enabled) {
+    throw new Error("El comando para publicar ensamblajes en Content Center no esta habilitado con el documento actual.");
+  }
+
+  const commandResponse = await executeInventorCommand({
+    internalName: targetInternalName,
+    synchronous: input?.synchronous ?? false,
+  });
+
+  return {
+    stdout: [statusResponse.stdout, commandResponse.stdout].filter((value) => value.length > 0).join("\n").trim(),
+    stderr: [statusResponse.stderr, commandResponse.stderr].filter((value) => value.length > 0).join("\n").trim(),
+    result: {
+      activeDocument: commandResponse.result.activeDocument,
+      command: commandResponse.result.command,
+      availableCommands: status.commands,
+    },
+  };
+}
+
+export async function replaceInventorOccurrenceFromContentCenter(input?: {
+  synchronous?: boolean;
+  internalName?: string;
+}): Promise<
+  InventorCommandResult<{
+    activeDocument: InventorDocumentSummary | null;
+    command: InventorControlDefinitionSummary;
+    availableCommands: InventorControlDefinitionSummary[];
+  }>
+> {
+  const statusResponse = await getInventorContentCenterStatus();
+  const status = statusResponse.result;
+  const targetInternalName = input?.internalName?.trim() || status.recommendedReplaceInternalName;
+
+  if (!status.available || targetInternalName === null) {
+    throw new Error("No encontre el comando para reemplazar desde Content Center.");
+  }
+
+  const selectedCommand = status.commands.find(
+    (command) =>
+      command.internalName !== null
+      && command.internalName.localeCompare(targetInternalName, undefined, { sensitivity: "accent" }) === 0,
+  ) ?? null;
+  if (selectedCommand !== null && !selectedCommand.enabled) {
+    throw new Error("El comando para reemplazar desde Content Center no esta habilitado con la seleccion actual.");
+  }
+
+  const commandResponse = await executeInventorCommand({
+    internalName: targetInternalName,
+    synchronous: input?.synchronous ?? false,
+  });
+
+  return {
+    stdout: [statusResponse.stdout, commandResponse.stdout].filter((value) => value.length > 0).join("\n").trim(),
+    stderr: [statusResponse.stderr, commandResponse.stderr].filter((value) => value.length > 0).join("\n").trim(),
+    result: {
+      activeDocument: commandResponse.result.activeDocument,
+      command: commandResponse.result.command,
+      availableCommands: status.commands,
+    },
+  };
 }
 
 export async function openInventorDocument(
